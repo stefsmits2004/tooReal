@@ -1,247 +1,92 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <meta name="description" content="Wordle game and solver." />
-  <title>Wordle</title>
-  <script>
-    try {
-      const settings = JSON.parse(localStorage.getItem("wdl_settings") || "{}");
-      if (settings.useFirstGuess === false) {
-        document.documentElement.setAttribute("data-first-guess-enabled", "false");
-      }
-    } catch (e) {}
-  </script>
-  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" crossorigin="anonymous" />
-  <link rel="stylesheet" href="css/wordle.css" />
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Wordle game and solver.">
+<title>Wordle</title>
+<script>
+try {
+  const s = JSON.parse(localStorage.getItem("wdl_settings") || "{}");
+  if (s.useFirstGuess === false) document.documentElement.dataset.firstGuessEnabled = "false";
+} catch {}
+</script>
+<link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg">
+<link rel="stylesheet" href="css/wordle.css">
 </head>
 <body>
-
-  <!-- ===== HEADER ===== -->
+<div class="app-frame">
   <header id="wordle-header">
-    <div class="header-left">
-      <button class="icon-btn" id="btn-info" aria-label="How to play" title="How to play">
-        <i class="fa-solid fa-circle-info"></i>
-      </button>
-      <button class="mode-toggle active-play" id="mode-toggle-btn" aria-label="Toggle mode">
-        <i class="fa-solid fa-gamepad"></i> Play
-      </button>
-    </div>
-
     <span class="header-title">Wordle</span>
-
-    <div class="header-right">
-      <button class="icon-btn" id="btn-stats" aria-label="Statistics" title="Statistics">
-        <i class="fa-solid fa-chart-bar"></i>
-      </button>
-      <button class="icon-btn" id="btn-settings" aria-label="Settings" title="Settings">
-        <i class="fa-solid fa-gear"></i>
-      </button>
-    </div>
+    <nav class="header-nav" aria-label="Main navigation">
+      <div class="mode-segment" role="group" aria-label="Game mode">
+        <button type="button" id="mode-play-btn" class="mode-option active" aria-pressed="true">Play</button>
+        <button type="button" id="mode-solve-btn" class="mode-option" aria-pressed="false">Solve</button>
+      </div>
+      <button type="button" class="icon-btn" id="btn-settings">Settings</button>
+    </nav>
   </header>
 
-  <!-- ===== GAME AREA ===== -->
-  <div id="game-container">
+  <main id="game-container">
+    <div id="board-container"><div id="board"></div></div>
 
-    <!-- Board -->
-    <div id="board-container">
-      <div id="board"></div>
-    </div>
-
-    <!-- First Guess Bar -->
     <div id="first-guess-bar">
-      <label>First:</label>
+      <label for="first-guess-input">First:</label>
       <span id="first-guess-display">SLATE</span>
-      <input id="first-guess-input" aria-label="First guess word" maxlength="5" placeholder="WORD" autocomplete="off" spellcheck="false" />
+      <input id="first-guess-input" aria-label="First guess word" maxlength="5" placeholder="WORD" autocomplete="off" spellcheck="false">
       <div id="first-guess-buttons">
-        <button class="fg-btn" id="fg-set-btn" title="Set">Set</button>
-        <button class="fg-btn suggest" id="fg-slate-btn" title="Use SLATE (recommended)">Slate</button>
+        <button class="fg-btn" id="fg-set-btn" type="button">Set</button>
+        <button class="fg-btn suggest" id="fg-slate-btn" type="button">Slate</button>
       </div>
     </div>
 
-    <!-- Solver panel (shows in solve mode or when solve is run) -->
     <div id="solver-panel">
       <div class="solver-row">
-        <div class="solver-box">
-          <h4>Possible words <span id="possible-count" style="color:var(--color-correct)"></span></h4>
+        <section class="solver-box">
+          <h2>Possible words <span id="possible-count"></span></h2>
           <div id="possible-words-list"></div>
-        </div>
-        <div class="solver-box">
-          <h4>Best guesses</h4>
+        </section>
+        <section class="solver-box">
+          <h2>Best guesses</h2>
           <div id="best-guess-area"></div>
-        </div>
+        </section>
       </div>
     </div>
 
-    <!-- Native input keeps phone keyboard support; letters render in the board -->
-    <div id="mobile-input-row" aria-hidden="true">
-      <input id="mobile-guess-input" type="text" inputmode="text" autocapitalize="characters"
-        aria-label="Type your guess" maxlength="5"
-        autocomplete="off" spellcheck="false" />
+    <div id="mobile-input-row">
+      <input id="mobile-guess-input" type="text" inputmode="text" autocapitalize="characters" aria-label="Type your guess" maxlength="5" autocomplete="off" spellcheck="false">
     </div>
-
-    <!-- ===== WORD REVEAL (failed game) ===== -->
     <div id="word-reveal"></div>
+    <button id="play-again-btn" type="button">Play Again</button>
+  </main>
+</div>
 
-    <!-- ===== PLAY AGAIN ===== -->
-    <button id="play-again-btn" type="button">
-      <i class="fa-solid fa-rotate-right"></i> Play Again
-    </button>
+<div id="toast-container" aria-live="polite"></div>
+<canvas id="confetti-canvas"></canvas>
+<div id="panel-backdrop"></div>
+
+<div class="slide-panel" id="settings-panel" role="dialog" aria-label="Settings">
+  <div class="slide-panel-header">
+    <span class="slide-panel-title">Settings</span>
+    <button class="panel-close" type="button" aria-label="Close settings">Close</button>
   </div>
 
-  <!-- ===== TOAST ===== -->
-  <div id="toast-container"></div>
-
-  <!-- ===== CONFETTI ===== -->
-  <canvas id="confetti-canvas"></canvas>
-
-  <!-- ===== BACKDROP ===== -->
-  <div id="panel-backdrop"></div>
-
-  <!-- ===== STATS PANEL ===== -->
-  <div class="slide-panel" id="stats-panel" role="dialog" aria-label="Statistics">
-    <div class="slide-panel-header">
-      <span class="slide-panel-title">Statistics</span>
-      <button class="panel-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-
-    <div class="stats-grid">
-      <div class="stat-item">
-        <div class="stat-num" id="stat-played">0</div>
-        <div class="stat-label">Played</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num" id="stat-winpct">0</div>
-        <div class="stat-label">Win %</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num" id="stat-streak">0</div>
-        <div class="stat-label">Streak</div>
-      </div>
-      <div class="stat-item">
-        <div class="stat-num" id="stat-maxstreak">0</div>
-        <div class="stat-label">Max Streak</div>
-      </div>
-    </div>
-
-    <div class="guess-dist">
-      <h4>Guess Distribution</h4>
-      <div id="guess-dist"></div>
-    </div>
-
-    <div class="stats-actions">
-      <button class="stats-btn" id="btn-share-stats">
-        <i class="fa-solid fa-share-nodes"></i> Share
-      </button>
-      <button class="stats-btn danger" id="btn-reset-stats">
-        <i class="fa-solid fa-trash"></i> Reset Stats
-      </button>
-    </div>
+  <div class="setting-row">
+    <div><label class="setting-label" for="toggle-hard">Hard Mode</label><div class="setting-desc">Use revealed hints in subsequent guesses</div></div>
+    <label class="toggle-switch"><input type="checkbox" id="toggle-hard"><span class="toggle-track"></span></label>
   </div>
 
-  <!-- ===== SETTINGS PANEL ===== -->
-  <div class="slide-panel" id="settings-panel" role="dialog" aria-label="Settings">
-    <div class="slide-panel-header">
-      <span class="slide-panel-title">Settings</span>
-      <button class="panel-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-
-    <div class="setting-row">
-      <div>
-        <div class="setting-label">Hard Mode</div>
-        <div class="setting-desc">Any revealed hints must be used in subsequent guesses</div>
-      </div>
-      <label class="toggle-switch">
-        <input type="checkbox" id="toggle-hard" />
-        <span class="toggle-track"></span>
-      </label>
-    </div>
-
-    <div class="setting-row">
-      <div>
-        <div class="setting-label">Dark Theme</div>
-        <div class="setting-desc">Default follows your system preference</div>
-      </div>
-      <label class="toggle-switch">
-        <input type="checkbox" id="toggle-dark" />
-        <span class="toggle-track"></span>
-      </label>
-    </div>
-
-    <div class="setting-row">
-      <div>
-        <div class="setting-label">Color Blind Mode</div>
-        <div class="setting-desc">High contrast colors for better accessibility</div>
-      </div>
-      <label class="toggle-switch">
-        <input type="checkbox" id="toggle-colorblind" />
-        <span class="toggle-track"></span>
-      </label>
-    </div>
-
-    <div class="setting-row">
-      <div>
-        <div class="setting-label">First Guess</div>
-        <div class="setting-desc">Auto-fill your preferred starting word</div>
-      </div>
-      <label class="toggle-switch">
-        <input type="checkbox" id="toggle-first-guess" />
-        <span class="toggle-track"></span>
-      </label>
-    </div>
+  <div class="setting-row">
+    <div><label class="setting-label" for="toggle-dark">Dark Theme</label><div class="setting-desc">Uses your system preference by default</div></div>
+    <label class="toggle-switch"><input type="checkbox" id="toggle-dark"><span class="toggle-track"></span></label>
   </div>
 
-  <!-- ===== INFO PANEL ===== -->
-  <div class="slide-panel" id="info-panel" role="dialog" aria-label="How to play">
-    <div class="slide-panel-header">
-      <span class="slide-panel-title">How to Play</span>
-      <button class="panel-close" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
-    </div>
-
-    <p class="info-text">Guess the <strong>Wordle</strong> in 6 tries.</p>
-    <p class="info-text">Each guess must be a valid 5-letter word. Hit <strong>ENTER</strong> to submit.</p>
-    <p class="info-text">After each guess, the color of the tiles will change to show how close your guess was to the word.</p>
-
-    <hr class="info-divider" />
-
-    <p class="info-text"><strong>Examples</strong></p>
-
-    <div class="info-example-row">
-      <div class="info-tile is-green">W</div>
-      <div class="info-tile">E</div>
-      <div class="info-tile">A</div>
-      <div class="info-tile">R</div>
-      <div class="info-tile">Y</div>
-    </div>
-    <p class="info-text"><strong>W</strong> is in the word and in the correct spot.</p>
-
-    <div class="info-example-row">
-      <div class="info-tile">P</div>
-      <div class="info-tile is-yellow">I</div>
-      <div class="info-tile">L</div>
-      <div class="info-tile">L</div>
-      <div class="info-tile">S</div>
-    </div>
-    <p class="info-text"><strong>I</strong> is in the word but in the wrong spot.</p>
-
-    <div class="info-example-row">
-      <div class="info-tile">V</div>
-      <div class="info-tile">A</div>
-      <div class="info-tile">G</div>
-      <div class="info-tile is-gray">U</div>
-      <div class="info-tile">E</div>
-    </div>
-    <p class="info-text"><strong>U</strong> is not in the word in any spot.</p>
-
-    <hr class="info-divider" />
-
-    <p class="info-text"><strong>Modes</strong></p>
-    <p class="info-text"><strong>Play</strong> - Play a random Wordle. Your first guess is always your locked-in preferred starting word.</p>
-    <p class="info-text"><strong>Solve</strong> - Type a guess, press ENTER, then click tiles to cycle their color (gray / yellow / green) to match what another Wordle site showed you. The solver will suggest best next guesses.</p>
+  <div class="setting-row">
+    <div><label class="setting-label" for="toggle-first-guess">First Guess</label><div class="setting-desc">Auto-fill your preferred starting word</div></div>
+    <label class="toggle-switch"><input type="checkbox" id="toggle-first-guess"><span class="toggle-track"></span></label>
   </div>
+</div>
 
-  <script src="js/wordle.js"></script>
+<script src="js/wordle.js"></script>
 </body>
 </html>

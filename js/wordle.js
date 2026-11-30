@@ -1,865 +1,587 @@
-/* wordle.js — standalone Wordle game + solver
-   ============================================================ */
-
-(function () {
+(() => {
   "use strict";
 
-  const MAX_ROWS = 6;
-  const WORD_LEN = 5;
+  const ROWS = 6, LEN = 5;
+  const $ = id => document.getElementById(id);
 
-  /* =========================================================
-     STATE
-     ========================================================= */
-  let mode = "play";
-  let currentAnswer = "";
-  let currentRow = 0;
-  let currentCol = 0;
-  let gameOver = false;
-  let currentGuess = [];
-  let board = [];
-  let solverGuesses = [];
-  let solverCurrentInput = "";
-  let WORDS = []; // Will be loaded from file
-  let wordsLoaded = false; // Track if words have been loaded
-  let firstGuess = (localStorage.getItem("wdl_first_guess") || "slate").toLowerCase();
-  
-  // Validate stored first guess, reset to default if invalid
-  if (!firstGuess || !/^[a-z]{5}$/.test(firstGuess)) {
-    firstGuess = "slate";
+  const defaults = {
+    hardMode: false,
+    darkMode: "system",
+    useFirstGuess: true
+  };
+
+  function read(key, fallback) {
+    try {
+      const value = JSON.parse(localStorage.getItem(key));
+      return value && typeof value === "object" ? value : fallback;
+    } catch {
+      return fallback;
+    }
   }
 
-  const settings = JSON.parse(localStorage.getItem("wdl_settings") || "{}");
-  if (settings.hardMode === undefined) settings.hardMode = false;
-  if (settings.darkMode === undefined) settings.darkMode = "system";
-  if (settings.colorBlind === undefined) settings.colorBlind = false;
-  if (settings.useFirstGuess === undefined) settings.useFirstGuess = true;
+  let settings = { ...defaults, ...read("wdl_settings", {}) };
+  let stats = {
+    played: 0, won: 0, streak: 0, maxStreak: 0, dist: [0,0,0,0,0,0],
+    ...read("wdl_stats", {})
+  };
 
-  let stats = JSON.parse(localStorage.getItem("wdl_stats") || JSON.stringify({
-    played: 0, won: 0, streak: 0, maxStreak: 0, dist: [0,0,0,0,0,0]
-  }));
+  if (!Array.isArray(stats.dist) || stats.dist.length !== 6) {
+    stats.dist = [0,0,0,0,0,0];
+  }
 
-  /* =========================================================
-     WORD LIST LOADER
-     ========================================================= */
-  async function loadWordsFromFile() {
+  let firstGuess = (localStorage.getItem("wdl_first_guess") || "slate").toLowerCase();
+  if (!/^[a-z]{5}$/.test(firstGuess)) firstGuess = "slate";
+
+  let words = [], wordSet = new Set(), mode = "play", answer = "";
+  let row = 0, guess = "", guesses = [], board = [];
+  let gameOver = false, busy = false;
+
+  document.addEventListener("DOMContentLoaded", init);
+
+  async function init() {
+    applySettings();
+    bindEvents();
+    updateFirstGuess();
+
     try {
       const response = await fetch("assets/wordle/5words.txt");
-      if (!response.ok) {
-        throw new Error(`Failed to load word list: ${response.status}`);
-      }
-      const text = await response.text();
-      // Parse words: split by newline, trim whitespace, filter empty lines, convert to lowercase
-      WORDS = text
-        .split('\n')
-        .map(word => word.trim().toLowerCase())
-        .filter(word => word.length === WORD_LEN && /^[a-z]+$/.test(word));
-      
-      if (WORDS.length === 0) {
-        throw new Error("No valid words found in word list");
-      }
-      
-      wordsLoaded = true;
-      console.log(`Loaded ${WORDS.length} words from 5words.txt`);
-      return true;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+      words = [...new Set(
+        (await response.text())
+          .split(/\r?\n/)
+          .map(w => w.trim().toLowerCase())
+          .filter(w => /^[a-z]{5}$/.test(w))
+      )];
+
+      if (!words.length) throw new Error("No valid words found");
+
+      wordSet = new Set(words);
+      startGame();
     } catch (error) {
-      console.error("Error loading word list:", error);
-      // Fallback: show error to user
-      showToast("Error loading word list. Please refresh the page.");
-      return false;
+      console.error("Word list error:", error);
+      toast("Could not load assets/wordle/5words.txt", 5000);
     }
   }
 
-  /* =========================================================
-     BOOT
-     ========================================================= */
-  document.addEventListener("DOMContentLoaded", async () => {
-    // Load words first before initializing game
-    const wordsReady = await loadWordsFromFile();
-    if (!wordsReady) {
-      console.error("Failed to load words, aborting initialization");
-      return;
-    }
-
-    applySettings();
-    buildBoard();
-    startNewGame();
-    attachEvents();
-    updateFirstGuessBar();
-  });
-
-  /* =========================================================
-     SETTINGS
-     ========================================================= */
   function applySettings() {
-    const dm = settings.darkMode;
-    if (dm === "dark") {
-      document.documentElement.setAttribute("data-theme", "dark");
-    } else if (dm === "light") {
-      document.documentElement.setAttribute("data-theme", "light");
-    } else {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.setAttribute("data-theme", prefersDark ? "dark" : "light");
-    }
-    document.documentElement.setAttribute("data-colorblind", settings.colorBlind ? "true" : "false");
+    const systemDark = matchMedia("(prefers-color-scheme: dark)").matches;
+    const dark = settings.darkMode === "dark" ||
+      (settings.darkMode === "system" && systemDark);
+
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    $("toggle-hard").checked = !!settings.hardMode;
+    $("toggle-dark").checked = dark;
+    $("toggle-first-guess").checked = !!settings.useFirstGuess;
   }
 
   function saveSettings() {
     localStorage.setItem("wdl_settings", JSON.stringify(settings));
   }
 
-  /* =========================================================
-     BOARD
-     ========================================================= */
+  function updateFirstGuess() {
+    if (settings.useFirstGuess) {
+      document.documentElement.removeAttribute("data-first-guess-enabled");
+    } else {
+      document.documentElement.dataset.firstGuessEnabled = "false";
+    }
+    $("first-guess-display").textContent = firstGuess.toUpperCase();
+  }
+
+  function setFirstGuess(value) {
+    const word = String(value || "").trim().toLowerCase();
+    if (!/^[a-z]{5}$/.test(word)) return toast("Must be a 5-letter word");
+    if (!wordSet.has(word)) return toast("Not in word list");
+    firstGuess = word;
+    localStorage.setItem("wdl_first_guess", word);
+    $("first-guess-input").value = "";
+    updateFirstGuess();
+    toast(`First guess: ${word.toUpperCase()}`);
+  }
+
   function buildBoard() {
-    const boardEl = document.getElementById("board");
-    boardEl.innerHTML = "";
+    $("board").replaceChildren();
     board = [];
-    for (let r = 0; r < MAX_ROWS; r++) {
-      const row = [];
+
+    for (let r = 0; r < ROWS; r++) {
       const rowEl = document.createElement("div");
       rowEl.className = "wordle-row";
       rowEl.id = `row-${r}`;
-      for (let c = 0; c < WORD_LEN; c++) {
+      const data = [];
+
+      for (let c = 0; c < LEN; c++) {
         const tile = document.createElement("div");
         tile.className = "wordle-tile";
         tile.id = `tile-${r}-${c}`;
-        const capturedR = r;
-        const capturedC = c;
         tile.addEventListener("click", () => {
-          if (mode === "solve" && capturedR < currentRow) {
-            cyclesolverTile(capturedR, capturedC);
-          }
+          if (mode === "solve" && r < row && !busy) cycleTile(r, c);
         });
         rowEl.appendChild(tile);
-        row.push({ letter: "", state: -1 });
+        data.push({ letter: "", state: -1 });
       }
-      boardEl.appendChild(rowEl);
-      board.push(row);
+
+      $("board").appendChild(rowEl);
+      board.push(data);
     }
   }
 
-  /* =========================================================
-     NEW GAME
-     ========================================================= */
-  function startNewGame() {
-    const wordList = WORDS.map(w => w.toUpperCase()).filter(w => /^[A-Z]{5}$/.test(w));
-    currentAnswer = wordList[Math.floor(Math.random() * wordList.length)];
-    currentRow = 0;
-    currentCol = 0;
-    gameOver = false;
-    currentGuess = [];
-    solverGuesses = [];
+  function tile(r, c) { return $(`tile-${r}-${c}`); }
+
+  function renderInput() {
+    if (row >= ROWS) return;
+
+    for (let c = 0; c < LEN; c++) {
+      const letter = guess[c] || "", el = tile(row, c);
+      el.textContent = letter;
+      el.className = letter ? "wordle-tile has-letter" : "wordle-tile";
+      board[row][c] = { letter, state: -1 };
+    }
+
+    $("mobile-guess-input").value = guess;
+  }
+
+  function prefill() {
+    guess = settings.useFirstGuess && wordSet.has(firstGuess)
+      ? firstGuess.toUpperCase()
+      : "";
+    renderInput();
+  }
+
+  function startGame() {
+    if (!words.length) return;
+
+    answer = words[Math.floor(Math.random() * words.length)];
+    row = 0; guess = ""; guesses = []; gameOver = false; busy = false;
     buildBoard();
-    hideSolverPanel();
-    removeSolverResetButton();
-    document.getElementById("word-reveal").style.display = "none";
-    document.getElementById("play-again-btn").classList.remove("visible");
-
-    if (settings.useFirstGuess && firstGuess && /^[a-z]{5}$/.test(firstGuess) && WORDS.includes(firstGuess)) {
-      const fg = firstGuess.toUpperCase();
-      for (let i = 0; i < 5; i++) {
-        board[0][i].letter = fg[i];
-        const tile = getTile(0, i);
-        tile.textContent = fg[i];
-        tile.classList.add("has-letter");
-      }
-      currentGuess = fg.split("");
-      currentCol = 5;
-    }
-    syncMobileGuessInput();
+    $("solver-panel").classList.remove("visible");
+    $("solver-reset-btn")?.remove();
+    $("word-reveal").style.display = "none";
+    $("play-again-btn").classList.remove("visible");
+    prefill();
   }
 
-  /* =========================================================
-     KEY ROUTING
-     ========================================================= */
+  function setMode(next) {
+    if (!words.length || busy || next === mode) return;
+
+    mode = next;
+    $("mode-play-btn").classList.toggle("active", mode === "play");
+    $("mode-solve-btn").classList.toggle("active", mode === "solve");
+    $("mode-play-btn").setAttribute("aria-pressed", String(mode === "play"));
+    $("mode-solve-btn").setAttribute("aria-pressed", String(mode === "solve"));
+
+    if (mode === "play") return startGame();
+
+    row = 0; guess = ""; guesses = []; gameOver = false;
+    $("word-reveal").style.display = "none";
+    $("play-again-btn").classList.remove("visible");
+    $("solver-panel").classList.remove("visible");
+    buildBoard();
+    ensureReset();
+    prefill();
+  }
+
+  function resetSolver() {
+    row = 0; guess = ""; guesses = []; gameOver = false; busy = false;
+    buildBoard();
+    $("solver-panel").classList.remove("visible");
+    prefill();
+    toast("Solver reset");
+  }
+
+  function ensureReset() {
+    if ($("solver-reset-btn")) return;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.id = "solver-reset-btn";
+    button.className = "solver-reset-btn";
+    button.textContent = "Reset";
+    button.addEventListener("click", resetSolver);
+    $("solver-panel").appendChild(button);
+  }
+
   function handleKey(key) {
-    if (document.querySelector(".slide-panel.open")) return;
-    key = key.toUpperCase();
-    if (mode === "play") handlePlayKey(key);
-    else handleSolveKey(key);
-    syncMobileGuessInput();
+    if (!words.length || busy || gameOver || row >= ROWS ||
+        document.querySelector(".slide-panel.open")) return;
+
+    const k = key.toUpperCase();
+
+    if (k === "ENTER") return submit();
+    if (k === "BACKSPACE") guess = guess.slice(0, -1);
+    else if (/^[A-Z]$/.test(k) && guess.length < LEN) guess += k;
+    else return;
+
+    renderInput();
   }
 
-  function syncMobileGuessInput() {
-    const input = document.getElementById("mobile-guess-input");
-    if (!input) return;
-    input.value = mode === "play" ? currentGuess.join("") : solverCurrentInput;
-  }
-
-  function setMobileGuess(value) {
-    const word = value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, WORD_LEN);
-    if (mode === "play") {
-      if (gameOver) return;
-      while (currentCol > 0) deleteLetter();
-      for (const letter of word) addLetter(letter);
-    } else {
-      solverCurrentInput = word;
-      refreshSolverInputRow();
+  function submit() {
+    if (guess.length !== LEN) {
+      shake();
+      return toast("Not enough letters");
     }
-    syncMobileGuessInput();
-  }
 
-  /* ---- PLAY ---- */
-  function handlePlayKey(key) {
-    if (gameOver) return;
-    if (key === "ENTER") submitGuess();
-    else if (key === "BACKSPACE") deleteLetter();
-    else if (/^[A-Z]$/.test(key)) addLetter(key);
-  }
+    const word = guess.toLowerCase();
 
-  function addLetter(letter) {
-    if (currentCol >= WORD_LEN) return;
-    board[currentRow][currentCol].letter = letter;
-    currentGuess.push(letter);
-    const tile = getTile(currentRow, currentCol);
-    tile.textContent = letter;
-    tile.className = "wordle-tile has-letter";
-    currentCol++;
-  }
+    if (!wordSet.has(word)) {
+      shake();
+      return toast("Not in word list");
+    }
 
-  function deleteLetter() {
-    if (currentCol <= 0) return;
-    currentCol--;
-    board[currentRow][currentCol].letter = "";
-    currentGuess.pop();
-    const tile = getTile(currentRow, currentCol);
-    tile.textContent = "";
-    tile.className = "wordle-tile";
-  }
+    if (mode === "solve") return commitSolver(word);
 
-  function submitGuess() {
-    if (currentCol < WORD_LEN) { shakeRow(currentRow); showToast("Not enough letters"); return; }
-    const word = currentGuess.join("");
-    const wordListUpper = WORDS.map(w => w.toUpperCase());
-    if (!wordListUpper.includes(word)) { shakeRow(currentRow); showToast("Not in word list"); return; }
     if (settings.hardMode) {
-      const err = validateHardMode(word);
-      if (err) { shakeRow(currentRow); showToast(err); return; }
+      const error = hardModeError(guess);
+      if (error) {
+        shake();
+        return toast(error);
+      }
     }
-    revealRow(word, currentRow, () => {
-      const won = word === currentAnswer;
-      if (won) {
-        setTimeout(() => {
-          bounceRow(currentRow);
-          recordResult(currentRow + 1);
-          gameOver = true;
-          fireConfetti();
-          document.getElementById("play-again-btn").classList.add("visible");
-        }, 300);
-      } else if (currentRow === MAX_ROWS - 1) {
-        recordResult(null);
-        gameOver = true;
-        showWordReveal(currentAnswer);
-        document.getElementById("play-again-btn").classList.add("visible");
-      } else {
-        currentRow++;
-        currentCol = 0;
-        currentGuess = [];
-      }
-    });
+
+    reveal(word);
   }
 
-  function revealRow(word, rowIdx, cb) {
-    const pattern = buildPattern(word.toLowerCase(), currentAnswer.toLowerCase());
-    const DELAY = 300;
-    pattern.split("").forEach((p, i) => {
-      const tile = getTile(rowIdx, i);
-      setTimeout(() => {
-        tile.style.transition = "transform 0.25s ease";
-        tile.style.transform = "rotateX(90deg)";
-        setTimeout(() => {
-          tile.classList.remove("has-letter");
-          if (p === "g") tile.className = "wordle-tile is-green";
-          else if (p === "y") tile.className = "wordle-tile is-yellow";
-          else tile.className = "wordle-tile is-gray";
-          tile.textContent = word[i];
-          board[rowIdx][i].state = p === "g" ? 2 : p === "y" ? 1 : 0;
-          tile.style.transform = "rotateX(0deg)";
-        }, 250);
-      }, i * DELAY);
-    });
-    setTimeout(() => {
-      // Store guess and pattern for solver in play mode
-      if (mode === "play") {
-        solverGuesses[rowIdx] = { word: word.toLowerCase(), pattern: pattern };
-        solveCalc();
-      }
-      cb();
-    }, 4 * DELAY + 350);
-  }
-
-  function validateHardMode(word) {
-    for (let r = 0; r < currentRow; r++) {
-      for (let c = 0; c < WORD_LEN; c++) {
-        const s = board[r][c].state;
-        const l = board[r][c].letter;
-        if (s === 2 && word[c] !== l) return `Position ${c+1} must be ${l}`;
-        if (s === 1 && !word.includes(l)) return `Guess must contain ${l}`;
+  function hardModeError(word) {
+    for (let r = 0; r < row; r++) {
+      for (let c = 0; c < LEN; c++) {
+        const t = board[r][c];
+        if (t.state === 2 && word[c] !== t.letter) return `Position ${c + 1} must be ${t.letter}`;
+        if (t.state === 1 && !word.includes(t.letter)) return `Guess must contain ${t.letter}`;
       }
     }
     return null;
   }
 
-  /* ---- SOLVE ---- */
-  function handleSolveKey(key) {
-    if (currentRow >= MAX_ROWS) return;
-    if (key === "ENTER") {
-      if (solverCurrentInput.length === 5) {
-        commitSolverGuess(solverCurrentInput.toLowerCase());
-        solverCurrentInput = "";
-        refreshSolverInputRow();
+  function pattern(guessWord, target) {
+    const result = Array(LEN).fill(""), counts = {};
+
+    for (const letter of target) counts[letter] = (counts[letter] || 0) + 1;
+
+    for (let i = 0; i < LEN; i++) {
+      if (guessWord[i] === target[i]) {
+        result[i] = "g";
+        counts[guessWord[i]]--;
+      }
+    }
+
+    for (let i = 0; i < LEN; i++) {
+      if (result[i]) continue;
+      if (counts[guessWord[i]] > 0) {
+        result[i] = "y";
+        counts[guessWord[i]]--;
+      } else result[i] = "b";
+    }
+
+    return result.join("");
+  }
+
+  function reveal(word) {
+    const r = row, p = pattern(word, answer);
+    busy = true;
+
+    for (let c = 0; c < LEN; c++) {
+      setTimeout(() => {
+        const state = p[c], el = tile(r, c);
+        board[r][c] = {
+          letter: word[c].toUpperCase(),
+          state: state === "g" ? 2 : state === "y" ? 1 : 0
+        };
+        el.className = `wordle-tile ${state === "g" ? "is-green" : state === "y" ? "is-yellow" : "is-gray"} flip`;
+      }, c * 300);
+    }
+
+    setTimeout(() => {
+      guesses[r] = { word, pattern: p };
+
+      if (word === answer) {
+        gameOver = true;
+        recordResult(r + 1);
+        bounce(r);
+        confetti();
+        $("play-again-btn").classList.add("visible");
+      } else if (r === ROWS - 1) {
+        gameOver = true;
+        recordResult(null);
+        $("word-reveal").textContent = answer.toUpperCase();
+        $("word-reveal").style.display = "block";
+        $("play-again-btn").classList.add("visible");
       } else {
-        shakeRow(currentRow);
-        showToast("Not enough letters");
+        row++;
+        guess = "";
+        renderInput();
       }
-    } else if (key === "BACKSPACE") {
-      solverCurrentInput = solverCurrentInput.slice(0, -1);
-      refreshSolverInputRow();
-    } else if (/^[A-Z]$/.test(key) && solverCurrentInput.length < 5) {
-      solverCurrentInput += key;
-      refreshSolverInputRow();
-    }
+
+      busy = false;
+      solve();
+    }, 1500);
   }
 
-  function refreshSolverInputRow() {
-    if (currentRow >= MAX_ROWS) return;
-    for (let c = 0; c < WORD_LEN; c++) {
-      const tile = getTile(currentRow, c);
-      const letter = solverCurrentInput[c] || "";
-      tile.textContent = letter;
-      tile.className = "wordle-tile" + (letter ? " has-letter" : "");
+  function commitSolver(word) {
+    for (let c = 0; c < LEN; c++) {
+      board[row][c] = { letter: word[c].toUpperCase(), state: 0 };
+      tile(row, c).textContent = word[c].toUpperCase();
+      tile(row, c).className = "wordle-tile is-gray";
     }
+
+    guesses[row] = { word, pattern: "bbbbb" };
+    row++;
+    guess = "";
+
+    if (row < ROWS) renderInput();
+    else $("mobile-guess-input").value = "";
+
+    solve();
   }
 
-  function commitSolverGuess(word) {
-    const wordListUpper = WORDS.map(w => w.toUpperCase());
-    if (!wordListUpper.includes(word.toUpperCase())) {
-      shakeRow(currentRow); 
-      showToast("Not in word list");
-      return;
-    }
-    for (let c = 0; c < WORD_LEN; c++) {
-      board[currentRow][c].letter = word[c].toUpperCase();
-      board[currentRow][c].state = 0;
-      const tile = getTile(currentRow, c);
-      tile.textContent = word[c].toUpperCase();
-      tile.className = "wordle-tile is-gray";
-    }
-    solverGuesses[currentRow] = { word, pattern: "bbbbb" };
-    currentRow++;
-    solveCalc();
+  function cycleTile(r, c) {
+    const state = (board[r][c].state + 1) % 3;
+    board[r][c].state = state;
+    tile(r, c).className = `wordle-tile ${["is-gray", "is-yellow", "is-green"][state]}`;
+    guesses[r].pattern = board[r].map(t => ["b", "y", "g"][t.state]).join("");
+    solve();
   }
 
-  function cyclesolverTile(r, c) {
-    const tile = getTile(r, c);
-    const cur = board[r][c].state;
-    const next = (cur + 1) % 3;
-    board[r][c].state = next;
-    tile.className = "wordle-tile " + ["is-gray","is-yellow","is-green"][next];
-    let pat = "";
-    for (let col = 0; col < WORD_LEN; col++) {
-      const s = board[r][col].state;
-      pat += s === 2 ? "g" : s === 1 ? "y" : "b";
+  function entropy(word, candidates) {
+    const counts = {};
+    for (const target of candidates) {
+      const p = pattern(word, target);
+      counts[p] = (counts[p] || 0) + 1;
     }
-    if (!solverGuesses[r]) solverGuesses[r] = { word: "", pattern: "bbbbb" };
-    solverGuesses[r].pattern = pat;
-    solveCalc();
+    return Object.values(counts).reduce((sum, count) => {
+      const p = count / candidates.length;
+      return sum - p * Math.log2(p);
+    }, 0);
   }
 
-  /* =========================================================
-     SOLVER CALC
-     ========================================================= */
-  function buildPattern(guess, target) {
-    let pattern = Array(5).fill("");
-    let counts = {};
-    for (let c of target) counts[c] = (counts[c] || 0) + 1;
-    for (let i = 0; i < 5; i++) {
-      if (guess[i] === target[i]) { pattern[i] = "g"; counts[guess[i]]--; }
-    }
-    for (let i = 0; i < 5; i++) {
-      if (!pattern[i]) {
-        if (counts[guess[i]] > 0) { pattern[i] = "y"; counts[guess[i]]--; }
-        else pattern[i] = "b";
-      }
-    }
-    return pattern.join("");
-  }
-
-  // ── Solver algorithm ────────────────────────────────────────────────────────
-  // Matches the Rust benchmark exactly:
-  //   - entropy computed over remaining candidates (filtered possible words)
-  //   - best guess searched across the FULL word list (not hard mode)
-  //   - tiebreaker: prefer a candidate over a non-candidate on equal entropy
-  //   - on full tie: first found wins (WORDS is sorted, so deterministic)
-  //
-  // This means the solver always picks the same next guess as the benchmark,
-  // giving you accurate results that match the tested word scores.
-
-  function entropy(guess, candidates) {
-    // Shannon entropy of the pattern distribution guess produces over candidates
-    const pc = {};
-    for (const t of candidates) {
-      const p = buildPattern(guess, t);
-      pc[p] = (pc[p] || 0) + 1;
-    }
-    const total = candidates.length;
-    let e = 0;
-    for (const c of Object.values(pc)) {
-      const p = c / total;
-      e -= p * Math.log2(p);
-    }
-    return e;
-  }
-
-  function bestGuess(candidates) {
-    // candidates: words still possible (filtered by all guesses so far)
-    // searches ALL words in WORDS for the best entropy over candidates
-    if (!candidates.length) return null;
-    if (candidates.length === 1) return { word: candidates[0], isCandidate: true, ent: 0 };
-
-    const candidateSet = new Set(candidates);
-    const allWords = WORDS.map(w => w.toLowerCase());
-
-    let bestWord = allWords[0];
-    let bestEnt = -1;
-    let bestIsCandidate = false;
-
-    for (const w of allWords) {
-      const e = entropy(w, candidates);
-      const isCand = candidateSet.has(w);
-
-      // strictly higher entropy always wins
-      if (e > bestEnt + 1e-9) {
-        bestEnt = e;
-        bestWord = w;
-        bestIsCandidate = isCand;
-        continue;
-      }
-      // equal entropy: candidate beats non-candidate
-      if (Math.abs(e - bestEnt) <= 1e-9 && isCand && !bestIsCandidate) {
-        bestWord = w;
-        bestIsCandidate = true;
-      }
-    }
-
-    return { word: bestWord, ent: bestEnt, isCandidate: bestIsCandidate };
-  }
-
-  function topGuesses(candidates, topN = 8) {
-    // Returns top N guesses by entropy from the full word list,
-    // with candidates ranked above non-candidates on equal entropy.
+  function topGuesses(candidates) {
     if (!candidates.length) return [];
-    if (candidates.length === 1) {
-      return [{ word: candidates[0], ent: 0, isCandidate: true }];
-    }
+    if (candidates.length === 1) return [{ word: candidates[0], score: 0, candidate: true }];
 
-    const candidateSet = new Set(candidates);
-    const allWords = WORDS.map(w => w.toLowerCase());
+    const set = new Set(candidates);
 
-    const scored = allWords.map(w => ({
-      word: w,
-      ent: entropy(w, candidates),
-      isCandidate: candidateSet.has(w),
-    }));
-
-    // sort: highest entropy first, candidates before non-candidates on ties
-    scored.sort((a, b) => {
-      const diff = b.ent - a.ent;
-      if (Math.abs(diff) > 1e-9) return diff;
-      if (a.isCandidate !== b.isCandidate) return a.isCandidate ? -1 : 1;
+    return words.map(word => ({
+      word, score: entropy(word, candidates), candidate: set.has(word)
+    })).sort((a, b) => {
+      const difference = b.score - a.score;
+      if (Math.abs(difference) > 1e-9) return difference;
+      if (a.candidate !== b.candidate) return a.candidate ? -1 : 1;
       return 0;
-    });
-
-    return scored.slice(0, topN);
+    }).slice(0, 8);
   }
 
-  function solveCalc() {
-    // Filter to words still consistent with all guesses made so far
-    let candidates = WORDS.map(w => w.toLowerCase());
-    const activeGuesses = (solverGuesses || []).filter(Boolean).filter(g => g.word);
-    for (const g of activeGuesses) {
-      candidates = candidates.filter(w => buildPattern(g.word, w) === g.pattern);
+  function solve() {
+    let candidates = words;
+
+    for (const g of guesses.filter(Boolean)) {
+      candidates = candidates.filter(w => pattern(g.word, w) === g.pattern);
     }
 
-    // Show possible words
-    const possEl = document.getElementById("possible-words-list");
-    possEl.innerHTML = "";
-    candidates.forEach(w => {
+    const list = $("possible-words-list"), best = $("best-guess-area");
+    list.replaceChildren();
+    best.replaceChildren();
+
+    const fragment = document.createDocumentFragment();
+
+    for (const word of candidates) {
       const span = document.createElement("span");
       span.className = "possible-word";
-      span.textContent = w.toUpperCase();
-      possEl.appendChild(span);
-    });
-    document.getElementById("possible-count").textContent = `(${candidates.length})`;
+      span.textContent = word.toUpperCase();
+      fragment.appendChild(span);
+    }
 
-    // Show best guesses
-    const bestEl = document.getElementById("best-guess-area");
-    bestEl.innerHTML = "";
-    const bests = topGuesses(candidates, 8);
-    bests.forEach(b => {
-      const item = document.createElement("div");
-      item.className = "best-guess-item" + (b.isCandidate ? " is-candidate" : "");
-      item.innerHTML = `
-        <span class="best-guess-word">${b.word.toUpperCase()}</span>
-        <span class="best-guess-score">${b.ent.toFixed(2)}</span>`;
-      item.addEventListener("pointerdown", (e) => {
-        e.preventDefault();
-        applyWordToInput(b.word);
+    list.appendChild(fragment);
+    $("possible-count").textContent = `(${candidates.length})`;
+
+    for (const result of topGuesses(candidates)) {
+      const button = document.createElement("button");
+      const word = document.createElement("span");
+      const score = document.createElement("span");
+
+      button.type = "button";
+      button.className = "best-guess-item";
+      word.className = "best-guess-word";
+      word.textContent = result.word.toUpperCase();
+      score.className = "best-guess-score";
+      score.textContent = result.score.toFixed(2);
+
+      button.append(word, score);
+      button.addEventListener("click", () => {
+        if (!busy && !gameOver && row < ROWS) {
+          guess = result.word.toUpperCase();
+          renderInput();
+        }
+        button.blur();
       });
-      bestEl.appendChild(item);
-    });
-
-    if (mode === "solve" || mode === "play") {
-      showSolverPanel();
+      best.appendChild(button);
     }
+
+    $("solver-panel").classList.add("visible");
   }
 
-  function applyWordToInput(word) {
-    const upper = word.toUpperCase();
-    if (mode === "solve") {
-      solverCurrentInput = upper;
-      refreshSolverInputRow();
-    } else {
-      if (gameOver || currentRow >= MAX_ROWS) return;
-      currentGuess = upper.split("");
-      currentCol = 5;
-      for (let c = 0; c < WORD_LEN; c++) {
-        board[currentRow][c].letter = upper[c];
-        const tile = getTile(currentRow, c);
-        tile.textContent = upper[c];
-        tile.className = "wordle-tile has-letter";
-      }
-    }
-    syncMobileGuessInput();
+  function shake() {
+    const el = $(`row-${row}`);
+    if (!el) return;
+    el.classList.remove("shake");
+    void el.offsetWidth;
+    el.classList.add("shake");
+    el.addEventListener("animationend", () => el.classList.remove("shake"), { once: true });
   }
 
-  function showSolverPanel() { document.getElementById("solver-panel").classList.add("visible"); }
-  function hideSolverPanel() { document.getElementById("solver-panel").classList.remove("visible"); }
-
-  function ensureSolverResetButton() {
-    if (mode !== "solve") return;
-    const panel = document.getElementById("solver-panel");
-    if (!panel || document.getElementById("solver-reset-btn")) return;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "solver-reset-btn";
-    btn.id = "solver-reset-btn";
-    btn.title = "Clear all and restart";
-    btn.innerHTML = `<i class="fa-solid fa-rotate-left"></i> Reset`;
-    btn.addEventListener("click", resetSolverState);
-    panel.appendChild(btn);
-  }
-
-  function removeSolverResetButton() {
-    const btn = document.getElementById("solver-reset-btn");
-    if (btn) btn.remove();
-  }
-
-  function resetSolverState() {
-    currentRow = 0;
-    currentCol = 0;
-    gameOver = false;
-    solverGuesses = [];
-    solverCurrentInput = "";
-    buildBoard();
-    hideSolverPanel();
-    // Prefill first guess into solver input if set
-    if (firstGuess && /^[a-z]{5}$/.test(firstGuess) && WORDS.includes(firstGuess)) {
-      solverCurrentInput = firstGuess.toUpperCase();
-      refreshSolverInputRow();
-    }
-    syncMobileGuessInput();
-    showToast("Solver reset");
-  }
-
-  /* =========================================================
-     TILE HELPERS
-     ========================================================= */
-  function getTile(r, c) { return document.getElementById(`tile-${r}-${c}`); }
-
-  /* =========================================================
-     ANIMATIONS
-     ========================================================= */
-  function shakeRow(r) {
-    const rowEl = document.getElementById(`row-${r}`);
-    rowEl.classList.add("shake");
-    rowEl.addEventListener("animationend", () => rowEl.classList.remove("shake"), { once: true });
-  }
-
-  function bounceRow(r) {
-    for (let c = 0; c < WORD_LEN; c++) {
-      const tile = getTile(r, c);
+  function bounce(r) {
+    for (let c = 0; c < LEN; c++) {
       setTimeout(() => {
-        tile.classList.add("bounce");
-        tile.addEventListener("animationend", () => tile.classList.remove("bounce"), { once: true });
+        const el = tile(r, c);
+        if (!el) return;
+        el.classList.add("bounce");
+        el.addEventListener("animationend", () => el.classList.remove("bounce"), { once: true });
       }, c * 100);
     }
   }
 
-  /* =========================================================
-     TOAST
-     ========================================================= */
-  function showToast(msg, duration = 2000) {
-    const container = document.getElementById("toast-container");
-    const toast = document.createElement("div");
-    toast.className = "toast";
-    toast.textContent = msg;
-    container.appendChild(toast);
-    setTimeout(() => toast.remove(), duration);
+  function toast(message, duration = 2000) {
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.textContent = message;
+    $("toast-container").appendChild(el);
+    setTimeout(() => el.remove(), duration);
   }
 
-  function showWordReveal(word) {
-    const el = document.getElementById("word-reveal");
-    el.textContent = word;
-    el.style.display = "block";
-    showToast(word, 3500);
-    setTimeout(() => { el.style.display = "none"; }, 6000);
+  function recordResult(number) {
+    stats.played++;
+    if (number !== null) {
+      stats.won++;
+      stats.streak++;
+      stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
+      stats.dist[number - 1]++;
+    } else stats.streak = 0;
+    localStorage.setItem("wdl_stats", JSON.stringify(stats));
   }
 
-  /* =========================================================
-     CONFETTI — rectangles
-     ========================================================= */
-  function fireConfetti() {
-    const canvas = document.getElementById("confetti-canvas");
-    const ctx = canvas.getContext("2d");
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
-    const COLORS = ["#6aaa64","#c9b458","#e74c3c","#3498db","#f39c12","#9b59b6","#1abc9c","#e91e63","#ff6b35","#00b4d8"];
-    const pieces = Array.from({ length: 130 }, () => ({
+  function confetti() {
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const canvas = $("confetti-canvas"), ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    canvas.width = innerWidth;
+    canvas.height = innerHeight;
+
+    const pieces = Array.from({ length: 100 }, () => ({
       x: Math.random() * canvas.width,
-      y: -20 - Math.random() * canvas.height * 0.4,
+      y: -20 - Math.random() * canvas.height * .4,
       w: 7 + Math.random() * 9,
       h: 3 + Math.random() * 5,
       angle: Math.random() * Math.PI * 2,
-      spin: (Math.random() - 0.5) * 0.14,
-      vx: (Math.random() - 0.5) * 3.5,
+      spin: (Math.random() - .5) * .14,
+      vx: (Math.random() - .5) * 3.5,
       vy: 1.8 + Math.random() * 3.5,
-      color: COLORS[Math.floor(Math.random() * COLORS.length)],
-      opacity: 1,
-      life: 0
+      color: Math.random() < .5 ? "#3f5" : "#fd3"
     }));
+
     let frame = 0;
+
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      pieces.forEach(p => {
-        p.x += p.vx; p.y += p.vy; p.angle += p.spin; p.life++;
-        if (p.life > 100) p.opacity = Math.max(0, p.opacity - 0.012);
+      for (const p of pieces) {
+        p.x += p.vx; p.y += p.vy; p.angle += p.spin;
         ctx.save();
-        ctx.globalAlpha = p.opacity;
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         ctx.fillStyle = p.color;
         ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
         ctx.restore();
-      });
-      frame++;
-      if (frame < 200) requestAnimationFrame(draw);
+      }
+      if (++frame < 200) requestAnimationFrame(draw);
       else ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
+
     draw();
   }
 
-  /* =========================================================
-     STATS
-     ========================================================= */
-  function recordResult(guessNum) {
-    stats.played++;
-    if (guessNum !== null) {
-      stats.won++;
-      stats.streak++;
-      stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
-      stats.dist[guessNum - 1]++;
-    } else {
-      stats.streak = 0;
-    }
-    localStorage.setItem("wdl_stats", JSON.stringify(stats));
+  function openSettings() {
+    $("settings-panel").classList.add("open");
+    $("panel-backdrop").classList.add("visible");
   }
 
-  function openStats() {
-    const maxDist = Math.max(...stats.dist, 1);
-    document.getElementById("stat-played").textContent = stats.played;
-    document.getElementById("stat-winpct").textContent = stats.played ? Math.round(stats.won / stats.played * 100) : 0;
-    document.getElementById("stat-streak").textContent = stats.streak;
-    document.getElementById("stat-maxstreak").textContent = stats.maxStreak;
-    const distEl = document.getElementById("guess-dist");
-    distEl.innerHTML = "";
-    stats.dist.forEach((count, i) => {
-      const pct = Math.round((count / maxDist) * 100);
-      distEl.innerHTML += `
-        <div class="dist-row">
-          <span class="dist-row-num">${i + 1}</span>
-          <div class="dist-bar-wrap">
-            <div class="dist-bar" style="width:${Math.max(pct, 8)}%">${count}</div>
-          </div>
-        </div>`;
-    });
-    openPanel("stats-panel");
+  function closeSettings() {
+    $("settings-panel").classList.remove("open");
+    $("panel-backdrop").classList.remove("visible");
   }
 
-  /* =========================================================
-     SHARE
-     ========================================================= */
-  function shareStats() {
-    const pct = stats.played ? Math.round(stats.won / stats.played * 100) : 0;
-    const distStr = stats.dist.map((n,i) => `${i+1}: ${n}`).join("  ");
-    const text = `Wordle Stats\nPlayed: ${stats.played} | Win: ${pct}% | Streak: ${stats.streak} | Best: ${stats.maxStreak}\n${distStr}`;
-    if (navigator.share) {
-      navigator.share({ title: "Wordle Stats", text });
-    } else {
-      navigator.clipboard.writeText(text).then(() => showToast("Copied to clipboard"));
-    }
-  }
-
-  /* =========================================================
-     PANELS
-     ========================================================= */
-  function openPanel(id) {
-    closeAllPanels();
-    document.getElementById(id).classList.add("open");
-    document.getElementById("panel-backdrop").classList.add("visible");
-  }
-
-  function closeAllPanels() {
-    document.querySelectorAll(".slide-panel").forEach(p => p.classList.remove("open"));
-    document.getElementById("panel-backdrop").classList.remove("visible");
-  }
-
-  /* =========================================================
-     MODE SWITCH
-     ========================================================= */
-  function setMode(newMode) {
-    mode = newMode;
-    const btn = document.getElementById("mode-toggle-btn");
-    if (mode === "play") {
-      btn.className = "mode-toggle active-play";
-      btn.innerHTML = `<i class="fa-solid fa-gamepad"></i> Play`;
-      hideSolverPanel();
-      removeSolverResetButton();
-      solverGuesses = [];
-      solverCurrentInput = "";
-      startNewGame();
-    } else {
-      btn.className = "mode-toggle active-solve";
-      btn.innerHTML = `<i class="fa-solid fa-magnifying-glass"></i> Solve`;
-      document.getElementById("word-reveal").style.display = "none";
-      document.getElementById("play-again-btn").classList.remove("visible");
-      buildBoard();
-      currentRow = 0;
-      currentCol = 0;
-      gameOver = false;
-      currentGuess = [];
-      solverGuesses = [];
-      solverCurrentInput = "";
-      hideSolverPanel();
-      ensureSolverResetButton();
-      // Prefill first guess into solver input if set
-      if (settings.useFirstGuess && firstGuess && /^[a-z]{5}$/.test(firstGuess) && WORDS.includes(firstGuess)) {
-        solverCurrentInput = firstGuess.toUpperCase();
-        refreshSolverInputRow();
-      }
-    }
-  }
-
-  /* =========================================================
-     FIRST GUESS
-     ========================================================= */
-  function updateFirstGuessBar() {
-    const bar = document.getElementById("first-guess-bar");
-    if (!bar) return;
-    if (settings.useFirstGuess) {
-      document.documentElement.removeAttribute("data-first-guess-enabled");
-      bar.style.display = "";
-    } else {
-      document.documentElement.setAttribute("data-first-guess-enabled", "false");
-      bar.style.display = "none";
-    }
-    const display = document.getElementById("first-guess-display");
-    if (display) display.textContent = firstGuess.toUpperCase();
-  }
-
-  function setFirstGuess(word) {
-    word = (word || "").toLowerCase().trim();
-    if (!/^[a-z]{5}$/.test(word)) { showToast("Must be a 5-letter word"); return; }
-    if (!WORDS.includes(word)) { showToast("Not in word list"); return; }
-    firstGuess = word;
-    localStorage.setItem("wdl_first_guess", firstGuess);
-    updateFirstGuessBar();
-    document.getElementById("first-guess-input").value = "";
-    showToast(`First guess: ${firstGuess.toUpperCase()}`);
-  }
-
-  /* =========================================================
-     EVENTS
-     ========================================================= */
-  function attachEvents() {
-    // Physical keyboard
-    document.addEventListener("keydown", e => {
+  function bindEvents() {
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") return closeSettings();
       if (document.querySelector(".slide-panel.open")) return;
-      if (document.activeElement === document.getElementById("first-guess-input")) return;
-      const k = e.key;
-      if (k === "Enter")     { e.preventDefault(); handleKey("ENTER"); }
-      else if (k === "Backspace") { e.preventDefault(); handleKey("BACKSPACE"); }
-      else if (/^[a-zA-Z]$/.test(k)) { e.preventDefault(); handleKey(k.toUpperCase()); }
+
+      const active = document.activeElement;
+      if (active === $("first-guess-input") || active === $("mobile-guess-input") ||
+          active?.matches("button, input, textarea, select, [contenteditable]")) return;
+
+      if (event.key === "Enter" || event.key === "Backspace" || /^[a-zA-Z]$/.test(event.key)) {
+        event.preventDefault();
+        handleKey(event.key);
+      }
     });
 
-    document.getElementById("mode-toggle-btn").addEventListener("click", () => {
-      setMode(mode === "play" ? "solve" : "play");
+    $("mode-play-btn").addEventListener("click", () => setMode("play"));
+    $("mode-solve-btn").addEventListener("click", () => setMode("solve"));
+    $("btn-settings").addEventListener("click", openSettings);
+    $("panel-backdrop").addEventListener("click", closeSettings);
+    document.querySelectorAll(".panel-close").forEach(b => b.addEventListener("click", closeSettings));
+
+    $("play-again-btn").addEventListener("click", () => {
+      if (mode === "play") startGame();
+      else resetSolver();
     });
 
-    document.getElementById("btn-stats").addEventListener("click", openStats);
-    document.getElementById("btn-settings").addEventListener("click", () => openPanel("settings-panel"));
-    document.getElementById("btn-info").addEventListener("click", () => openPanel("info-panel"));
+    const firstInput = $("first-guess-input");
 
-    document.querySelectorAll(".panel-close").forEach(btn => btn.addEventListener("click", closeAllPanels));
-    document.getElementById("panel-backdrop").addEventListener("click", closeAllPanels);
-
-    document.getElementById("play-again-btn").addEventListener("click", () => {
-      if (mode === "play") startNewGame();
-      else setMode("solve");
-      document.getElementById("play-again-btn").classList.remove("visible");
+    firstInput.addEventListener("keydown", event => {
+      event.stopPropagation();
+      if (event.key === "Enter") {
+        event.preventDefault();
+        setFirstGuess(firstInput.value);
+      }
     });
 
-    const fgInput = document.getElementById("first-guess-input");
-    fgInput.addEventListener("keydown", e => {
-      e.stopPropagation();
-      if (e.key === "Enter") { e.preventDefault(); setFirstGuess(fgInput.value); }
-    });
-    document.getElementById("fg-set-btn").addEventListener("pointerdown", e => { e.preventDefault(); setFirstGuess(fgInput.value); });
-    document.getElementById("fg-slate-btn").addEventListener("pointerdown", e => { e.preventDefault(); setFirstGuess("slate"); });
+    $("fg-set-btn").addEventListener("click", () => setFirstGuess(firstInput.value));
+    $("fg-slate-btn").addEventListener("click", () => setFirstGuess("slate"));
 
-    const mobileInput = document.getElementById("mobile-guess-input");
-    mobileInput.addEventListener("input", () => setMobileGuess(mobileInput.value));
-    mobileInput.addEventListener("keydown", e => {
-      e.stopPropagation();
-      if (e.key === "Enter") {
-        e.preventDefault();
+    const mobile = $("mobile-guess-input");
+
+    mobile.addEventListener("input", () => {
+      if (busy || gameOver || row >= ROWS) {
+        mobile.value = guess;
+        return;
+      }
+      guess = mobile.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, LEN);
+      renderInput();
+    });
+
+    mobile.addEventListener("keydown", event => {
+      event.stopPropagation();
+      if (event.key === "Enter") {
+        event.preventDefault();
         handleKey("ENTER");
       }
     });
-    document.getElementById("board-container").addEventListener("click", () => {
-      if (!document.querySelector(".slide-panel.open")) mobileInput.focus();
+
+    $("board-container").addEventListener("click", () => {
+      if (!document.querySelector(".slide-panel.open")) mobile.focus();
     });
 
-    // Sync settings toggles
-    document.getElementById("toggle-hard").checked = settings.hardMode;
-    document.getElementById("toggle-dark").checked = settings.darkMode === "dark";
-    document.getElementById("toggle-colorblind").checked = settings.colorBlind;
-    document.getElementById("toggle-first-guess").checked = settings.useFirstGuess;
+    $("toggle-hard").addEventListener("change", event => {
+      settings.hardMode = event.target.checked;
+      saveSettings();
+    });
 
-    document.getElementById("toggle-hard").addEventListener("change", e => { settings.hardMode = e.target.checked; saveSettings(); });
-    document.getElementById("toggle-dark").addEventListener("change", e => { settings.darkMode = e.target.checked ? "dark" : "light"; saveSettings(); applySettings(); });
-    document.getElementById("toggle-colorblind").addEventListener("change", e => { settings.colorBlind = e.target.checked; saveSettings(); applySettings(); });
-    document.getElementById("toggle-first-guess").addEventListener("change", e => { settings.useFirstGuess = e.target.checked; saveSettings(); updateFirstGuessBar(); });
+    $("toggle-dark").addEventListener("change", event => {
+      settings.darkMode = event.target.checked ? "dark" : "light";
+      saveSettings();
+      applySettings();
+    });
 
-    document.getElementById("btn-share-stats").addEventListener("click", shareStats);
-    document.getElementById("btn-reset-stats").addEventListener("click", () => {
-      if (confirm("Reset all stats? This cannot be undone.")) {
-        stats = { played: 0, won: 0, streak: 0, maxStreak: 0, dist: [0,0,0,0,0,0] };
-        localStorage.setItem("wdl_stats", JSON.stringify(stats));
-        openStats();
-        showToast("Stats reset");
-      }
+    $("toggle-first-guess").addEventListener("change", event => {
+      settings.useFirstGuess = event.target.checked;
+      saveSettings();
+      updateFirstGuess();
     });
   }
-
 })();
