@@ -7,6 +7,7 @@
   const defaults = {
     hardMode: false,
     darkMode: "system",
+    colorBlind: false,
     useFirstGuess: true
   };
 
@@ -20,16 +21,24 @@
   }
 
   let settings = { ...defaults, ...read("wdl_settings", {}) };
+
   let stats = {
-    played: 0, won: 0, streak: 0, maxStreak: 0, dist: [0,0,0,0,0,0],
+    played: 0,
+    won: 0,
+    streak: 0,
+    maxStreak: 0,
+    dist: [0, 0, 0, 0, 0, 0],
     ...read("wdl_stats", {})
   };
 
   if (!Array.isArray(stats.dist) || stats.dist.length !== 6) {
-    stats.dist = [0,0,0,0,0,0];
+    stats.dist = [0, 0, 0, 0, 0, 0];
   }
 
-  let firstGuess = (localStorage.getItem("wdl_first_guess") || "slate").toLowerCase();
+  let firstGuess = (
+    localStorage.getItem("wdl_first_guess") || "slate"
+  ).toLowerCase();
+
   if (!/^[a-z]{5}$/.test(firstGuess)) firstGuess = "slate";
 
   let words = [], wordSet = new Set(), mode = "play", answer = "";
@@ -45,13 +54,14 @@
 
     try {
       const response = await fetch("assets/wordle/5words.txt");
+
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
 
       words = [...new Set(
         (await response.text())
           .split(/\r?\n/)
-          .map(w => w.trim().toLowerCase())
-          .filter(w => /^[a-z]{5}$/.test(w))
+          .map(word => word.trim().toLowerCase())
+          .filter(word => /^[a-z]{5}$/.test(word))
       )];
 
       if (!words.length) throw new Error("No valid words found");
@@ -70,8 +80,11 @@
       (settings.darkMode === "system" && systemDark);
 
     document.documentElement.dataset.theme = dark ? "dark" : "light";
+    document.body.classList.toggle("colorblind", !!settings.colorBlind);
+
     $("toggle-hard").checked = !!settings.hardMode;
     $("toggle-dark").checked = dark;
+    $("toggle-colorblind").checked = !!settings.colorBlind;
     $("toggle-first-guess").checked = !!settings.useFirstGuess;
   }
 
@@ -85,18 +98,20 @@
     } else {
       document.documentElement.dataset.firstGuessEnabled = "false";
     }
+
     $("first-guess-display").textContent = firstGuess.toUpperCase();
   }
 
   function setFirstGuess(value) {
     const word = String(value || "").trim().toLowerCase();
+
     if (!/^[a-z]{5}$/.test(word)) return toast("Must be a 5-letter word");
     if (!wordSet.has(word)) return toast("Not in word list");
+
     firstGuess = word;
     localStorage.setItem("wdl_first_guess", word);
     $("first-guess-input").value = "";
     updateFirstGuess();
-    toast(`First guess: ${word.toUpperCase()}`);
   }
 
   function buildBoard() {
@@ -107,16 +122,20 @@
       const rowEl = document.createElement("div");
       rowEl.className = "wordle-row";
       rowEl.id = `row-${r}`;
+
       const data = [];
 
       for (let c = 0; c < LEN; c++) {
-        const tile = document.createElement("div");
-        tile.className = "wordle-tile";
-        tile.id = `tile-${r}-${c}`;
-        tile.addEventListener("click", () => {
+        const el = document.createElement("div");
+
+        el.className = "wordle-tile";
+        el.id = `tile-${r}-${c}`;
+
+        el.addEventListener("click", () => {
           if (mode === "solve" && r < row && !busy) cycleTile(r, c);
         });
-        rowEl.appendChild(tile);
+
+        rowEl.appendChild(el);
         data.push({ letter: "", state: -1 });
       }
 
@@ -125,13 +144,17 @@
     }
   }
 
-  function tile(r, c) { return $(`tile-${r}-${c}`); }
+  function tile(r, c) {
+    return $(`tile-${r}-${c}`);
+  }
 
   function renderInput() {
     if (row >= ROWS) return;
 
     for (let c = 0; c < LEN; c++) {
-      const letter = guess[c] || "", el = tile(row, c);
+      const letter = guess[c] || "";
+      const el = tile(row, c);
+
       el.textContent = letter;
       el.className = letter ? "wordle-tile has-letter" : "wordle-tile";
       board[row][c] = { letter, state: -1 };
@@ -144,6 +167,7 @@
     guess = settings.useFirstGuess && wordSet.has(firstGuess)
       ? firstGuess.toUpperCase()
       : "";
+
     renderInput();
   }
 
@@ -151,12 +175,19 @@
     if (!words.length) return;
 
     answer = words[Math.floor(Math.random() * words.length)];
-    row = 0; guess = ""; guesses = []; gameOver = false; busy = false;
+    row = 0;
+    guess = "";
+    guesses = [];
+    gameOver = false;
+    busy = false;
+
     buildBoard();
+
     $("solver-panel").classList.remove("visible");
     $("solver-reset-btn")?.remove();
     $("word-reveal").style.display = "none";
     $("play-again-btn").classList.remove("visible");
+
     prefill();
   }
 
@@ -164,6 +195,7 @@
     if (!words.length || busy || next === mode) return;
 
     mode = next;
+
     $("mode-play-btn").classList.toggle("active", mode === "play");
     $("mode-solve-btn").classList.toggle("active", mode === "solve");
     $("mode-play-btn").setAttribute("aria-pressed", String(mode === "play"));
@@ -171,17 +203,27 @@
 
     if (mode === "play") return startGame();
 
-    row = 0; guess = ""; guesses = []; gameOver = false;
+    row = 0;
+    guess = "";
+    guesses = [];
+    gameOver = false;
+
     $("word-reveal").style.display = "none";
     $("play-again-btn").classList.remove("visible");
     $("solver-panel").classList.remove("visible");
+
     buildBoard();
     ensureReset();
     prefill();
   }
 
   function resetSolver() {
-    row = 0; guess = ""; guesses = []; gameOver = false; busy = false;
+    row = 0;
+    guess = "";
+    guesses = [];
+    gameOver = false;
+    busy = false;
+
     buildBoard();
     $("solver-panel").classList.remove("visible");
     prefill();
@@ -190,18 +232,26 @@
 
   function ensureReset() {
     if ($("solver-reset-btn")) return;
+
     const button = document.createElement("button");
+
     button.type = "button";
     button.id = "solver-reset-btn";
     button.className = "solver-reset-btn";
     button.textContent = "Reset";
+
     button.addEventListener("click", resetSolver);
     $("solver-panel").appendChild(button);
   }
 
   function handleKey(key) {
-    if (!words.length || busy || gameOver || row >= ROWS ||
-        document.querySelector(".slide-panel.open")) return;
+    if (
+      !words.length ||
+      busy ||
+      gameOver ||
+      row >= ROWS ||
+      document.querySelector(".slide-panel.open")
+    ) return;
 
     const k = key.toUpperCase();
 
@@ -230,6 +280,7 @@
 
     if (settings.hardMode) {
       const error = hardModeError(guess);
+
       if (error) {
         shake();
         return toast(error);
@@ -243,17 +294,27 @@
     for (let r = 0; r < row; r++) {
       for (let c = 0; c < LEN; c++) {
         const t = board[r][c];
-        if (t.state === 2 && word[c] !== t.letter) return `Position ${c + 1} must be ${t.letter}`;
-        if (t.state === 1 && !word.includes(t.letter)) return `Guess must contain ${t.letter}`;
+
+        if (t.state === 2 && word[c] !== t.letter) {
+          return `Position ${c + 1} must be ${t.letter}`;
+        }
+
+        if (t.state === 1 && !word.includes(t.letter)) {
+          return `Guess must contain ${t.letter}`;
+        }
       }
     }
+
     return null;
   }
 
   function pattern(guessWord, target) {
-    const result = Array(LEN).fill(""), counts = {};
+    const result = Array(LEN).fill("");
+    const counts = {};
 
-    for (const letter of target) counts[letter] = (counts[letter] || 0) + 1;
+    for (const letter of target) {
+      counts[letter] = (counts[letter] || 0) + 1;
+    }
 
     for (let i = 0; i < LEN; i++) {
       if (guessWord[i] === target[i]) {
@@ -264,27 +325,41 @@
 
     for (let i = 0; i < LEN; i++) {
       if (result[i]) continue;
+
       if (counts[guessWord[i]] > 0) {
         result[i] = "y";
         counts[guessWord[i]]--;
-      } else result[i] = "b";
+      } else {
+        result[i] = "b";
+      }
     }
 
     return result.join("");
   }
 
   function reveal(word) {
-    const r = row, p = pattern(word, answer);
+    const r = row;
+    const p = pattern(word, answer);
+
     busy = true;
 
     for (let c = 0; c < LEN; c++) {
       setTimeout(() => {
-        const state = p[c], el = tile(r, c);
+        const state = p[c];
+        const el = tile(r, c);
+
         board[r][c] = {
           letter: word[c].toUpperCase(),
           state: state === "g" ? 2 : state === "y" ? 1 : 0
         };
-        el.className = `wordle-tile ${state === "g" ? "is-green" : state === "y" ? "is-yellow" : "is-gray"} flip`;
+
+        const stateClass = state === "g"
+          ? "is-green"
+          : state === "y"
+            ? "is-yellow"
+            : "is-gray";
+
+        el.className = `wordle-tile ${stateClass} flip`;
       }, c * 300);
     }
 
@@ -316,7 +391,11 @@
 
   function commitSolver(word) {
     for (let c = 0; c < LEN; c++) {
-      board[row][c] = { letter: word[c].toUpperCase(), state: 0 };
+      board[row][c] = {
+        letter: word[c].toUpperCase(),
+        state: 0
+      };
+
       tile(row, c).textContent = word[c].toUpperCase();
       tile(row, c).className = "wordle-tile is-gray";
     }
@@ -333,18 +412,26 @@
 
   function cycleTile(r, c) {
     const state = (board[r][c].state + 1) % 3;
+
     board[r][c].state = state;
-    tile(r, c).className = `wordle-tile ${["is-gray", "is-yellow", "is-green"][state]}`;
-    guesses[r].pattern = board[r].map(t => ["b", "y", "g"][t.state]).join("");
+    tile(r, c).className =
+      `wordle-tile ${["is-gray", "is-yellow", "is-green"][state]}`;
+
+    guesses[r].pattern = board[r]
+      .map(t => ["b", "y", "g"][t.state])
+      .join("");
+
     solve();
   }
 
   function entropy(word, candidates) {
     const counts = {};
+
     for (const target of candidates) {
       const p = pattern(word, target);
       counts[p] = (counts[p] || 0) + 1;
     }
+
     return Object.values(counts).reduce((sum, count) => {
       const p = count / candidates.length;
       return sum - p * Math.log2(p);
@@ -353,28 +440,46 @@
 
   function topGuesses(candidates) {
     if (!candidates.length) return [];
-    if (candidates.length === 1) return [{ word: candidates[0], score: 0, candidate: true }];
+
+    if (candidates.length === 1) {
+      return [{
+        word: candidates[0],
+        score: 0,
+        candidate: true
+      }];
+    }
 
     const set = new Set(candidates);
 
-    return words.map(word => ({
-      word, score: entropy(word, candidates), candidate: set.has(word)
-    })).sort((a, b) => {
-      const difference = b.score - a.score;
-      if (Math.abs(difference) > 1e-9) return difference;
-      if (a.candidate !== b.candidate) return a.candidate ? -1 : 1;
-      return 0;
-    }).slice(0, 8);
+    return words
+      .map(word => ({
+        word,
+        score: entropy(word, candidates),
+        candidate: set.has(word)
+      }))
+      .sort((a, b) => {
+        const difference = b.score - a.score;
+
+        if (Math.abs(difference) > 1e-9) return difference;
+        if (a.candidate !== b.candidate) return a.candidate ? -1 : 1;
+
+        return 0;
+      })
+      .slice(0, 8);
   }
 
   function solve() {
     let candidates = words;
 
     for (const g of guesses.filter(Boolean)) {
-      candidates = candidates.filter(w => pattern(g.word, w) === g.pattern);
+      candidates = candidates.filter(
+        word => pattern(g.word, word) === g.pattern
+      );
     }
 
-    const list = $("possible-words-list"), best = $("best-guess-area");
+    const list = $("possible-words-list");
+    const best = $("best-guess-area");
+
     list.replaceChildren();
     best.replaceChildren();
 
@@ -382,8 +487,10 @@
 
     for (const word of candidates) {
       const span = document.createElement("span");
+
       span.className = "possible-word";
       span.textContent = word.toUpperCase();
+
       fragment.appendChild(span);
     }
 
@@ -403,13 +510,16 @@
       score.textContent = result.score.toFixed(2);
 
       button.append(word, score);
+
       button.addEventListener("click", () => {
         if (!busy && !gameOver && row < ROWS) {
           guess = result.word.toUpperCase();
           renderInput();
         }
+
         button.blur();
       });
+
       best.appendChild(button);
     }
 
@@ -419,10 +529,16 @@
   function shake() {
     const el = $(`row-${row}`);
     if (!el) return;
+
     el.classList.remove("shake");
     void el.offsetWidth;
     el.classList.add("shake");
-    el.addEventListener("animationend", () => el.classList.remove("shake"), { once: true });
+
+    el.addEventListener(
+      "animationend",
+      () => el.classList.remove("shake"),
+      { once: true }
+    );
   }
 
   function bounce(r) {
@@ -430,57 +546,81 @@
       setTimeout(() => {
         const el = tile(r, c);
         if (!el) return;
+
         el.classList.add("bounce");
-        el.addEventListener("animationend", () => el.classList.remove("bounce"), { once: true });
+        el.addEventListener(
+          "animationend",
+          () => el.classList.remove("bounce"),
+          { once: true }
+        );
       }, c * 100);
     }
   }
 
   function toast(message, duration = 2000) {
     const el = document.createElement("div");
+
     el.className = "toast";
     el.textContent = message;
+
     $("toast-container").appendChild(el);
     setTimeout(() => el.remove(), duration);
   }
 
   function recordResult(number) {
     stats.played++;
+
     if (number !== null) {
       stats.won++;
       stats.streak++;
       stats.maxStreak = Math.max(stats.maxStreak, stats.streak);
       stats.dist[number - 1]++;
-    } else stats.streak = 0;
+    } else {
+      stats.streak = 0;
+    }
+
     localStorage.setItem("wdl_stats", JSON.stringify(stats));
   }
 
   function confetti() {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    const canvas = $("confetti-canvas"), ctx = canvas.getContext("2d");
+
+    const canvas = $("confetti-canvas");
+    const ctx = canvas.getContext("2d");
+
     if (!ctx) return;
 
     canvas.width = innerWidth;
     canvas.height = innerHeight;
 
+    const style = getComputedStyle(document.body);
+    const colors = [
+      style.getPropertyValue("--primary").trim(),
+      style.getPropertyValue("--secondary").trim()
+    ];
+
     const pieces = Array.from({ length: 100 }, () => ({
       x: Math.random() * canvas.width,
-      y: -20 - Math.random() * canvas.height * .4,
+      y: -20 - Math.random() * canvas.height * 0.4,
       w: 7 + Math.random() * 9,
       h: 3 + Math.random() * 5,
       angle: Math.random() * Math.PI * 2,
-      spin: (Math.random() - .5) * .14,
-      vx: (Math.random() - .5) * 3.5,
+      spin: (Math.random() - 0.5) * 0.14,
+      vx: (Math.random() - 0.5) * 3.5,
       vy: 1.8 + Math.random() * 3.5,
-      color: Math.random() < .5 ? "#3f5" : "#fd3"
+      color: colors[Math.floor(Math.random() * colors.length)]
     }));
 
     let frame = 0;
 
     function draw() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+
       for (const p of pieces) {
-        p.x += p.vx; p.y += p.vy; p.angle += p.spin;
+        p.x += p.vx;
+        p.y += p.vy;
+        p.angle += p.spin;
+
         ctx.save();
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
@@ -488,6 +628,7 @@
         ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
         ctx.restore();
       }
+
       if (++frame < 200) requestAnimationFrame(draw);
       else ctx.clearRect(0, 0, canvas.width, canvas.height);
     }
@@ -511,20 +652,39 @@
       if (document.querySelector(".slide-panel.open")) return;
 
       const active = document.activeElement;
-      if (active === $("first-guess-input") || active === $("mobile-guess-input") ||
-          active?.matches("button, input, textarea, select, [contenteditable]")) return;
 
-      if (event.key === "Enter" || event.key === "Backspace" || /^[a-zA-Z]$/.test(event.key)) {
+      if (
+        active === $("first-guess-input") ||
+        active === $("mobile-guess-input") ||
+        active?.matches("button, input, textarea, select, [contenteditable]")
+      ) return;
+
+      if (
+        event.key === "Enter" ||
+        event.key === "Backspace" ||
+        /^[a-zA-Z]$/.test(event.key)
+      ) {
         event.preventDefault();
         handleKey(event.key);
       }
     });
 
-    $("mode-play-btn").addEventListener("click", () => setMode("play"));
-    $("mode-solve-btn").addEventListener("click", () => setMode("solve"));
+    $("mode-play-btn").addEventListener("click", event => {
+      setMode("play");
+      if (event.detail > 0) event.currentTarget.blur();
+    });
+
+    $("mode-solve-btn").addEventListener("click", event => {
+      setMode("solve");
+      if (event.detail > 0) event.currentTarget.blur();
+    });
+
     $("btn-settings").addEventListener("click", openSettings);
     $("panel-backdrop").addEventListener("click", closeSettings);
-    document.querySelectorAll(".panel-close").forEach(b => b.addEventListener("click", closeSettings));
+
+    document.querySelectorAll(".panel-close").forEach(button => {
+      button.addEventListener("click", closeSettings);
+    });
 
     $("play-again-btn").addEventListener("click", () => {
       if (mode === "play") startGame();
@@ -535,14 +695,20 @@
 
     firstInput.addEventListener("keydown", event => {
       event.stopPropagation();
+
       if (event.key === "Enter") {
         event.preventDefault();
         setFirstGuess(firstInput.value);
       }
     });
 
-    $("fg-set-btn").addEventListener("click", () => setFirstGuess(firstInput.value));
-    $("fg-slate-btn").addEventListener("click", () => setFirstGuess("slate"));
+    $("fg-set-btn").addEventListener("click", () => {
+      setFirstGuess(firstInput.value);
+    });
+
+    $("fg-slate-btn").addEventListener("click", () => {
+      setFirstGuess("slate");
+    });
 
     const mobile = $("mobile-guess-input");
 
@@ -551,12 +717,18 @@
         mobile.value = guess;
         return;
       }
-      guess = mobile.value.toUpperCase().replace(/[^A-Z]/g, "").slice(0, LEN);
+
+      guess = mobile.value
+        .toUpperCase()
+        .replace(/[^A-Z]/g, "")
+        .slice(0, LEN);
+
       renderInput();
     });
 
     mobile.addEventListener("keydown", event => {
       event.stopPropagation();
+
       if (event.key === "Enter") {
         event.preventDefault();
         handleKey("ENTER");
@@ -574,6 +746,12 @@
 
     $("toggle-dark").addEventListener("change", event => {
       settings.darkMode = event.target.checked ? "dark" : "light";
+      saveSettings();
+      applySettings();
+    });
+
+    $("toggle-colorblind").addEventListener("change", event => {
+      settings.colorBlind = event.target.checked;
       saveSettings();
       applySettings();
     });

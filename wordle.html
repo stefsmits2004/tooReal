@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="Wordle game and solver.">
 <title>Wordle</title>
 <script>
@@ -43,7 +43,7 @@ try {
     <div id="solver-panel">
       <div class="solver-row">
         <section class="solver-box">
-          <h2>Possible words <span id="possible-count"></span></h2>
+          <h2>Possible words <span id="possible-count" class="count-badge"></span></h2>
           <div id="possible-words-list"></div>
         </section>
         <section class="solver-box">
@@ -72,17 +72,34 @@ try {
   </div>
 
   <div class="setting-row">
-    <div><label class="setting-label" for="toggle-hard">Hard Mode</label><div class="setting-desc">Use revealed hints in subsequent guesses</div></div>
+    <div>
+      <label class="setting-label" for="toggle-hard">Hard Mode</label>
+      <div class="setting-desc">Use revealed hints in subsequent guesses</div>
+    </div>
     <label class="toggle-switch"><input type="checkbox" id="toggle-hard"><span class="toggle-track"></span></label>
   </div>
 
   <div class="setting-row">
-    <div><label class="setting-label" for="toggle-dark">Dark Theme</label><div class="setting-desc">Uses your system preference by default</div></div>
+    <div>
+      <label class="setting-label" for="toggle-dark">Dark Theme</label>
+      <div class="setting-desc">Uses your system preference by default</div>
+    </div>
     <label class="toggle-switch"><input type="checkbox" id="toggle-dark"><span class="toggle-track"></span></label>
   </div>
 
   <div class="setting-row">
-    <div><label class="setting-label" for="toggle-first-guess">First Guess</label><div class="setting-desc">Auto-fill your preferred starting word</div></div>
+    <div>
+      <label class="setting-label" for="toggle-colorblind">High Contrast / Colorblind Mode</label>
+      <div class="setting-desc">Use orange and blue feedback colors</div>
+    </div>
+    <label class="toggle-switch"><input type="checkbox" id="toggle-colorblind"><span class="toggle-track"></span></label>
+  </div>
+
+  <div class="setting-row">
+    <div>
+      <label class="setting-label" for="toggle-first-guess">First Guess</label>
+      <div class="setting-desc">Auto-fill your preferred starting word</div>
+    </div>
     <label class="toggle-switch"><input type="checkbox" id="toggle-first-guess"><span class="toggle-track"></span></label>
   </div>
 </div>
