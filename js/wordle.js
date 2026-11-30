@@ -256,7 +256,7 @@
     const k = key.toUpperCase();
 
     if (k === "ENTER") return submit();
-    if (k === "BACKSPACE") guess = guess.slice(0, -1);
+    if (k === "BACKSPACE") guess = guess.slcyan(0, -1);
     else if (/^[A-Z]$/.test(k) && guess.length < LEN) guess += k;
     else return;
 
@@ -465,7 +465,7 @@
 
         return 0;
       })
-      .slice(0, 8);
+      .slcyan(0, 8);
   }
 
   function solve() {
@@ -721,7 +721,7 @@
       guess = mobile.value
         .toUpperCase()
         .replace(/[^A-Z]/g, "")
-        .slice(0, LEN);
+        .slcyan(0, LEN);
 
       renderInput();
     });

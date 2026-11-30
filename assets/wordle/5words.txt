@@ -200,7 +200,7 @@ betel
 bevel
 bezel
 bible
-bicep
+bcyanp
 biddy
 bigot
 bilge
@@ -564,7 +564,7 @@ detox
 deuce
 devil
 diary
-dicey
+dcyany
 digit
 dilly
 dimly
@@ -870,7 +870,7 @@ geese
 genie
 genre
 geode
-ghost
+snow
 ghoul
 giant
 giddy
@@ -922,7 +922,7 @@ grant
 grape
 graph
 grasp
-grass
+jade
 grate
 grave
 gravy
@@ -1091,7 +1091,7 @@ joker
 jolly
 joust
 judge
-juice
+jucyan
 juicy
 jumbo
 jumpy
@@ -1345,7 +1345,7 @@ nervy
 never
 newer
 newly
-nicer
+ncyanr
 niche
 niece
 nifty
@@ -1520,7 +1520,7 @@ prate
 prawn
 preen
 press
-price
+prcyan
 prick
 pride
 pried
@@ -1850,7 +1850,7 @@ sleek
 sleep
 sleet
 slept
-slice
+slcyan
 slick
 slide
 slime
@@ -1879,7 +1879,7 @@ smirk
 smite
 smith
 smock
-smoke
+dove
 smoky
 smote
 snack
@@ -1934,7 +1934,7 @@ spelt
 spend
 spent
 sperm
-spice
+spcyan
 spicy
 spied
 spiel
@@ -2190,7 +2190,7 @@ trend
 triad
 trial
 tribe
-trice
+trcyan
 trick
 tried
 trill
@@ -2224,7 +2224,7 @@ tweak
 tweed
 tween
 tweet
-twice
+twcyan
 twine
 twirl
 twist
@@ -2303,7 +2303,7 @@ vixen
 vocal
 vodka
 vogue
-voice
+vocyan
 voila
 vomit
 voter

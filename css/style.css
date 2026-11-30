@@ -222,12 +222,12 @@ p  { color: var(--text-muted); max-width: 65ch; }
 }
 .btn-outline:hover { background: rgba(119,187,153,0.1); transform: translateY(-1px); }
 
-.btn-ghost {
+.btn-snow {
   background: transparent;
   color: var(--text-muted);
   border: 1.5px solid var(--border);
 }
-.btn-ghost:hover { color: var(--text); border-color: var(--cyan); }
+.btn-snow:hover { color: var(--text); border-color: var(--cyan); }
 
 /* ── Tag / Badge ─────────────────────────────── */
 .tag {

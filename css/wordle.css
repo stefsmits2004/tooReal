@@ -1,21 +1,21 @@
 @import url('https://fonts.googleapis.com/css2?family=Onest:wght@500;600;700&family=Outfit:wght@500;600;700&display=swap');
 
 :root {
-  --batman:#000; --coal:#111; --smoke:#f5f5f5; --ghost:#fff;
-  --grass:#3f5; --mustard:#fd3; --cheeto:#f93; --ice:#3df;
-  --primary:var(--grass); --secondary:var(--mustard);
-  --page:var(--smoke); --surface:var(--ghost);
-  --inner:var(--smoke); --text:var(--coal);
+  --void:#000; --coal:#111; --dove:#f5f5f5; --snow:#fff;
+  --jade:#3f5; --gold:#fd3; --lava:#f93; --cyan:#3df;
+  --primary:var(--jade); --secondary:var(--gold);
+  --page:var(--dove); --surface:var(--snow);
+  --inner:var(--dove); --text:var(--coal);
 }
 
 [data-theme="dark"] {
   --page:var(--coal);
-  --surface:var(--batman);
+  --surface:var(--void);
   --inner:var(--coal);
-  --text:var(--smoke);
+  --text:var(--dove);
 }
 
-body.colorblind { --primary:var(--cheeto); --secondary:var(--ice); }
+body.colorblind { --primary:var(--lava); --secondary:var(--cyan); }
 
 *, *::before, *::after {
   box-sizing:border-box;
@@ -64,10 +64,10 @@ button { cursor:pointer; }
 }
 
 .mode-option { user-select:none; outline:none; }
-.mode-option.active { background:var(--primary); color:var(--batman); }
+.mode-option.active { background:var(--primary); color:var(--void); }
 
 .mode-option:hover, .icon-btn:hover, .panel-close:hover {
-  background:var(--secondary); color:var(--batman);
+  background:var(--secondary); color:var(--void);
 }
 
 .mode-option:focus-visible { outline:2px solid var(--text); outline-offset:2px; }
@@ -96,8 +96,8 @@ button { cursor:pointer; }
 }
 
 .wordle-tile.is-gray { background:var(--inner); color:var(--text); }
-.wordle-tile.is-green { background:var(--primary); color:var(--batman); }
-.wordle-tile.is-yellow { background:var(--secondary); color:var(--batman); }
+.wordle-tile.is-green { background:var(--primary); color:var(--void); }
+.wordle-tile.is-yellow { background:var(--secondary); color:var(--void); }
 .wordle-tile.flip { animation:flip .25s ease; }
 .wordle-row.shake { animation:shake .5s ease; }
 .wordle-tile.bounce { animation:bounce .6s ease; }
@@ -137,14 +137,14 @@ html[data-first-guess-enabled="false"] #first-guess-bar { display:none; }
 
 .fg-btn, .solver-reset-btn, #play-again-btn {
   min-height:44px; padding:10px 12px; border:0; border-radius:6px;
-  background:var(--primary); color:var(--batman);
+  background:var(--primary); color:var(--void);
   font-size:1rem; font-weight:600;
 }
 
 .fg-btn.suggest { background:var(--inner); color:var(--text); }
 
 .fg-btn:hover, .solver-reset-btn:hover, #play-again-btn:hover {
-  background:var(--secondary); color:var(--batman);
+  background:var(--secondary); color:var(--void);
 }
 
 /* Solver */
@@ -197,7 +197,7 @@ html[data-first-guess-enabled="false"] #first-guess-bar { display:none; }
   color:var(--text); text-align:left;
 }
 
-.best-guess-item:hover { background:var(--primary); color:var(--batman); }
+.best-guess-item:hover { background:var(--primary); color:var(--void); }
 
 .best-guess-word {
   flex:1; min-width:0; font-size:1rem; font-weight:500;
@@ -296,7 +296,7 @@ html[data-first-guess-enabled="false"] #first-guess-bar { display:none; }
 }
 
 .toggle-switch input:checked + .toggle-track::after {
-  background:var(--batman); transform:translateX(22px);
+  background:var(--void); transform:translateX(22px);
 }
 
 /* Responsive */
