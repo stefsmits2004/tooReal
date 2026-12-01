@@ -554,12 +554,14 @@
 
   function setupFavicon() {
     const icon = $("favicon"), canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 256;
+    canvas.width = canvas.height = 1024;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     function updateFavicon(isDark) {
-      ctx.clearRect(0, 0, 256, 256);
+      ctx.clearRect(0, 0, 1024, 1024);
+      ctx.save();
+      ctx.scale(4, 4);
 
       ctx.fillStyle = isDark ? "#086" : "#fff";
       ctx.beginPath();
@@ -567,15 +569,12 @@
       ctx.fill();
 
       ctx.fillStyle = isDark ? "#fff" : "#086";
-      ctx.strokeStyle = ctx.fillStyle;
-      ctx.font = "700 172px 'Outfit', sans-serif";
+      ctx.font = "800 172px 'Outfit', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.lineWidth = 6;
-      ctx.lineJoin = "round";
-      ctx.strokeText("W", 128, 148);
       ctx.fillText("W", 128, 148);
 
+      ctx.restore();
       icon.href = canvas.toDataURL("image/png");
     }
 
@@ -584,13 +583,13 @@
     }
 
     new MutationObserver(drawCurrentTheme).observe(document.documentElement, {
-      attributes:true, attributeFilter:["data-theme"]
+      attributes: true, attributeFilter: ["data-theme"]
     });
 
     drawCurrentTheme();
 
     if (document.fonts) {
-      document.fonts.load("700 172px 'Outfit'")
+      document.fonts.load("800 172px 'Outfit'")
         .then(() => document.fonts.ready)
         .then(drawCurrentTheme)
         .catch(error => {
