@@ -3,7 +3,7 @@
 
   const ROWS = 6, LEN = 5, PAGE_SIZE = 4;
   const $ = id => document.getElementById(id);
-  const defaults = { darkMode:"system", colorBlind:false, useFirstGuess:true };
+  const defaults = { darkMode:"system", useFirstGuess:true };
 
   function read(key, fallback) {
     try {
@@ -13,6 +13,7 @@
   }
 
   let settings = { ...defaults, ...read("wdl_settings", {}) };
+  delete settings.colorBlind;
   if (!["system","light","dark"].includes(settings.darkMode)) settings.darkMode = "system";
 
   let stats = {
@@ -70,9 +71,7 @@
       (settings.darkMode === "system" && systemDark);
 
     document.documentElement.dataset.theme = dark ? "dark" : "light";
-    document.body.classList.toggle("colorblind", !!settings.colorBlind);
     $("toggle-first-guess").checked = !!settings.useFirstGuess;
-    $("toggle-colorblind").checked = !!settings.colorBlind;
 
     for (const name of ["system","light","dark"]) {
       const button = $(`theme-${name}`);
@@ -313,6 +312,7 @@
         gameOver = true;
         recordResult(r + 1);
         console.log("[Wordle] Won in", r + 1, "guesses. Target:", answer.toUpperCase());
+        celebrateWin(r);
       } else if (r === ROWS - 1) {
         gameOver = true;
         recordResult(null);
@@ -449,6 +449,82 @@
     el.addEventListener("animationend", () => el.classList.remove("shake"), { once:true });
   }
 
+  function celebrateWin(winningRow) {
+    const winningSession = session;
+
+    for (let c = 0; c < LEN; c++) {
+      setTimeout(() => {
+        if (session !== winningSession) return;
+
+        const el = tile(winningRow, c);
+        if (!el) return;
+
+        el.classList.remove("flip", "bounce");
+        void el.offsetWidth;
+        el.classList.add("bounce");
+        el.addEventListener("animationend", () => el.classList.remove("bounce"), { once:true });
+      }, c * 60);
+    }
+
+    fireConfetti();
+  }
+
+  function fireConfetti() {
+    const canvas = $("confetti-canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const styles = getComputedStyle(document.documentElement);
+    const colors = [
+      styles.getPropertyValue("--primary").trim(),
+      styles.getPropertyValue("--secondary").trim()
+    ];
+
+    const ratio = window.devicePixelRatio || 1;
+    const width = window.innerWidth, height = window.innerHeight;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+    const pieces = Array.from({ length:100 }, () => ({
+      x:Math.random() * width,
+      y:-20 - Math.random() * height * .5,
+      w:5 + Math.random() * 7,
+      h:3 + Math.random() * 4,
+      vx:(Math.random() - .5) * 4,
+      vy:4 + Math.random() * 5,
+      angle:Math.random() * Math.PI * 2,
+      spin:(Math.random() - .5) * .22,
+      color:colors[Math.floor(Math.random() * colors.length)]
+    }));
+
+    const currentSession = session;
+    let frame = 0;
+
+    function draw() {
+      ctx.clearRect(0, 0, width, height);
+      if (session !== currentSession) return;
+
+      for (const p of pieces) {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.angle += p.spin;
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.restore();
+      }
+
+      if (++frame < 140) requestAnimationFrame(draw);
+      else ctx.clearRect(0, 0, width, height);
+    }
+
+    draw();
+  }
+
   function recordResult(number) {
     stats.played++;
     if (number !== null) {
@@ -484,13 +560,13 @@
 
     function updateFavicon(isDark) {
       ctx.clearRect(0, 0, 128, 128);
-      ctx.fillStyle = isDark ? "#000" : "#fff";
+      ctx.fillStyle = isDark ? "#086" : "#fff";
       ctx.beginPath();
       ctx.arc(64, 64, 62, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = isDark ? "#fff" : "#000";
-      ctx.font = "700 92px 'Outfit', sans-serif";
+      ctx.fillStyle = isDark ? "#fff" : "#086";
+      ctx.font = "700 86px 'Outfit', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText("W", 64, 74);
@@ -586,12 +662,6 @@
         applySettings();
       });
     }
-
-    $("toggle-colorblind").addEventListener("change", event => {
-      settings.colorBlind = event.target.checked;
-      saveSettings();
-      applySettings();
-    });
 
     $("toggle-first-guess").addEventListener("change", event => {
       settings.useFirstGuess = event.target.checked;
