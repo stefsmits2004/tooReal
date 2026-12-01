@@ -289,43 +289,34 @@
   }
 
   function reveal(word) {
-    const r = row, p = pattern(word, answer), currentSession = session;
-    busy = true;
+    const r = row, p = pattern(word, answer);
+    guesses[r] = { word, pattern:p };
 
     for (let c = 0; c < LEN; c++) {
-      setTimeout(() => {
-        if (currentSession !== session) return;
-        const state = p[c], el = tile(r, c);
-        board[r][c] = {
-          letter:word[c].toUpperCase(),
-          state:state === "g" ? 2 : state === "y" ? 1 : 0
-        };
-        el.className = `wordle-tile ${state === "g" ? "is-green" : state === "y" ? "is-yellow" : "is-gray"} flip`;
-      }, c * 300);
+      const state = p[c];
+      board[r][c] = {
+        letter:word[c].toUpperCase(),
+        state:state === "g" ? 2 : state === "y" ? 1 : 0
+      };
+      tile(r, c).className = `wordle-tile ${state === "g" ? "is-green" : state === "y" ? "is-yellow" : "is-gray"}`;
     }
 
-    setTimeout(() => {
-      if (currentSession !== session) return;
-      guesses[r] = { word, pattern:p };
+    if (word === answer) {
+      gameOver = true;
+      recordResult(r + 1);
+      console.log("[Wordle] Won in", r + 1, "guesses. Target:", answer.toUpperCase());
+      celebrateWin(r);
+    } else if (r === ROWS - 1) {
+      gameOver = true;
+      recordResult(null);
+      console.log("[Wordle] Game over. Target:", answer.toUpperCase());
+    } else {
+      row++;
+      guess = "";
+      renderInput();
+    }
 
-      if (word === answer) {
-        gameOver = true;
-        recordResult(r + 1);
-        console.log("[Wordle] Won in", r + 1, "guesses. Target:", answer.toUpperCase());
-        celebrateWin(r);
-      } else if (r === ROWS - 1) {
-        gameOver = true;
-        recordResult(null);
-        console.log("[Wordle] Game over. Target:", answer.toUpperCase());
-      } else {
-        row++;
-        guess = "";
-        renderInput();
-      }
-
-      busy = false;
-      solve();
-    }, 1500);
+    solve();
   }
 
   function commitSolver(word) {
@@ -459,7 +450,7 @@
         const el = tile(winningRow, c);
         if (!el) return;
 
-        el.classList.remove("flip", "bounce");
+        el.classList.remove("bounce");
         void el.offsetWidth;
         el.classList.add("bounce");
         el.addEventListener("animationend", () => el.classList.remove("bounce"), { once:true });
@@ -499,18 +490,28 @@
     }));
 
     const currentSession = session;
-    let frame = 0;
+    const duration = 2500, fadeDuration = 1000;
+    let startTime = null, previousTime = null;
 
-    function draw() {
+    function draw(time) {
       ctx.clearRect(0, 0, width, height);
       if (session !== currentSession) return;
 
+      if (startTime === null) startTime = previousTime = time;
+      const elapsed = time - startTime;
+      const step = Math.min((time - previousTime) / (1000 / 60), 3);
+      previousTime = time;
+
+      if (elapsed >= duration) return;
+      const opacity = Math.min(1, (duration - elapsed) / fadeDuration);
+
       for (const p of pieces) {
-        p.x += p.vx;
-        p.y += p.vy;
-        p.angle += p.spin;
+        p.x += p.vx * step;
+        p.y += p.vy * step;
+        p.angle += p.spin * step;
 
         ctx.save();
+        ctx.globalAlpha = opacity;
         ctx.translate(p.x, p.y);
         ctx.rotate(p.angle);
         ctx.fillStyle = p.color;
@@ -518,11 +519,10 @@
         ctx.restore();
       }
 
-      if (++frame < 140) requestAnimationFrame(draw);
-      else ctx.clearRect(0, 0, width, height);
+      requestAnimationFrame(draw);
     }
 
-    draw();
+    requestAnimationFrame(draw);
   }
 
   function recordResult(number) {
@@ -554,22 +554,22 @@
 
   function setupFavicon() {
     const icon = $("favicon"), canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 128;
+    canvas.width = canvas.height = 256;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     function updateFavicon(isDark) {
-      ctx.clearRect(0, 0, 128, 128);
+      ctx.clearRect(0, 0, 256, 256);
       ctx.fillStyle = isDark ? "#086" : "#fff";
       ctx.beginPath();
-      ctx.arc(64, 64, 62, 0, Math.PI * 2);
+      ctx.arc(128, 128, 124, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = isDark ? "#fff" : "#086";
-      ctx.font = "700 86px 'Outfit', sans-serif";
+      ctx.font = "700 172px 'Outfit', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("W", 64, 74);
+      ctx.fillText("W", 128, 148);
 
       icon.href = canvas.toDataURL("image/png");
     }
@@ -585,7 +585,7 @@
     drawCurrentTheme();
 
     if (document.fonts) {
-      document.fonts.load("700 84px 'Outfit'")
+      document.fonts.load("700 172px 'Outfit'")
         .then(() => document.fonts.ready)
         .then(drawCurrentTheme)
         .catch(error => {

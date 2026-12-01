@@ -41,7 +41,6 @@ button { cursor:pointer; }
 #game-container { display:flex; flex-direction:column; gap:12px; padding-top:12px; }
 
 .header-title { font-size:var(--text-title); font-weight:700; letter-spacing:.06em; line-height:1.2; }
-
 .slide-panel-title,.solver-header h2,.settings-card h2,#possible-count {
   font-size:var(--text-header); font-weight:700; letter-spacing:.04em; line-height:1.2;
 }
@@ -78,10 +77,7 @@ button { cursor:pointer; }
 .mode-option:hover,.icon-btn:hover:not(:disabled) { background:var(--secondary); color:var(--secondary-text); }
 .icon-btn:disabled { opacity:.4; cursor:not-allowed; }
 
-#board-container,.solver-box {
-  width:100%; border:0; border-radius:8px; background:var(--surface);
-}
-
+#board-container,.solver-box { width:100%; border:0; border-radius:8px; background:var(--surface); }
 #board-container { position:relative; display:flex; justify-content:center; padding:16px; }
 #board { display:grid; grid-template-rows:repeat(6,1fr); gap:8px; width:min(100%,312px); margin:0 auto; aspect-ratio:5/6; }
 .wordle-row { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:8px; }
@@ -96,12 +92,10 @@ button { cursor:pointer; }
 .wordle-tile.is-gray { background:var(--inner); color:var(--text); }
 .wordle-tile.is-green { background:var(--primary); color:var(--primary-text); }
 .wordle-tile.is-yellow { background:var(--secondary); color:var(--secondary-text); }
-.wordle-tile.flip { animation:flip .25s ease; }
 .wordle-row.shake { animation:shake .5s ease; }
-.wordle-tile.bounce { animation:bounce .4s ease; }
+.wordle-tile.bounce { animation:bounce .5s ease; }
 .restart-btn { position:absolute; right:16px; bottom:16px; }
 
-@keyframes flip { 50% { transform:rotateX(-90deg); } }
 @keyframes shake {
   25%,75% { transform:translateX(-4px); }
   50% { transform:translateX(4px); }
@@ -240,4 +234,10 @@ button { cursor:pointer; }
     animation-iteration-count:1 !important;
     transition-duration:.01ms !important;
   }
+}
+
+@media (max-width:600px) {
+  .solver-row { grid-template-columns:1fr; }
+  .solver-box:first-child { order:2; }
+  .solver-box:last-child { order:1; }
 }
