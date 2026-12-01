@@ -5,7 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Wordle game and solver.">
   <title>Wordle</title>
-  <link id="favicon" rel="icon" type="image/png">
+
+  <script>
+    try {
+      const settings = JSON.parse(localStorage.getItem("wdl_settings") || "{}");
+      const mode = settings.darkMode;
+      const dark = mode === "dark" ||
+        (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light";
+    } catch {
+      document.documentElement.dataset.theme =
+        matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+  </script>
+
+  <link id="favicon" rel="icon" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&display=swap" rel="stylesheet">
