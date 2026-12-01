@@ -553,29 +553,27 @@
   }
 
   function setupFavicon() {
-    const icon = $("favicon"), canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 2048;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const icon = $("favicon");
+    icon.type = "image/svg+xml";
 
     function updateFavicon(isDark) {
-      ctx.clearRect(0, 0, 2048, 2048);
-      ctx.save();
-      ctx.scale(8, 8);
+      const background = isDark ? "#086" : "#fff";
+      const foreground = isDark ? "#fff" : "#086";
 
-      ctx.fillStyle = isDark ? "#086" : "#fff";
-      ctx.beginPath();
-      ctx.arc(128, 128, 124, 0, Math.PI * 2);
-      ctx.fill();
+      const svg = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+          <circle cx="32" cy="32" r="31" fill="${background}"/>
+          <text x="32" y="35"
+            fill="${foreground}"
+            font-family="Outfit, sans-serif"
+            font-size="43"
+            font-weight="700"
+            text-anchor="middle"
+            dominant-baseline="central">W</text>
+        </svg>
+      `;
 
-      ctx.fillStyle = isDark ? "#fff" : "#086";
-      ctx.font = "800 172px 'Outfit', sans-serif";
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText("W", 128, 148);
-
-      ctx.restore();
-      icon.href = canvas.toDataURL("image/png");
+      icon.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     }
 
     function drawCurrentTheme() {
@@ -583,20 +581,10 @@
     }
 
     new MutationObserver(drawCurrentTheme).observe(document.documentElement, {
-      attributes: true, attributeFilter: ["data-theme"]
+      attributes:true, attributeFilter:["data-theme"]
     });
 
     drawCurrentTheme();
-
-    if (document.fonts) {
-      document.fonts.load("800 172px 'Outfit'")
-        .then(() => document.fonts.ready)
-        .then(drawCurrentTheme)
-        .catch(error => {
-          console.warn("[Wordle] Could not load favicon font:", error);
-          drawCurrentTheme();
-        });
-    }
   }
 
   function bindEvents() {
