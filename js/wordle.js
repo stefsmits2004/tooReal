@@ -454,7 +454,7 @@
         void el.offsetWidth;
         el.classList.add("bounce");
         el.addEventListener("animationend", () => el.classList.remove("bounce"), { once:true });
-      }, c * 60);
+      }, c * 80);
     }
 
     fireConfetti();
@@ -483,14 +483,14 @@
       w:5 + Math.random() * 7,
       h:3 + Math.random() * 4,
       vx:(Math.random() - .5) * 4,
-      vy:4 + Math.random() * 5,
+      vy:3 + Math.random() * 4,
       angle:Math.random() * Math.PI * 2,
       spin:(Math.random() - .5) * .22,
       color:colors[Math.floor(Math.random() * colors.length)]
     }));
 
     const currentSession = session;
-    const duration = 2500, fadeDuration = 1000;
+    const duration = 2000, fadeDuration = 500;
     let startTime = null, previousTime = null;
 
     function draw(time) {

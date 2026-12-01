@@ -92,8 +92,8 @@ button { cursor:pointer; }
 .wordle-tile.is-gray { background:var(--inner); color:var(--text); }
 .wordle-tile.is-green { background:var(--primary); color:var(--primary-text); }
 .wordle-tile.is-yellow { background:var(--secondary); color:var(--secondary-text); }
-.wordle-row.shake { animation:shake .5s ease; }
-.wordle-tile.bounce { animation:bounce .5s ease; }
+.wordle-row.shake { animation:shake .6s ease; }
+.wordle-tile.bounce { animation:bounce .6s ease; }
 .restart-btn { position:absolute; right:16px; bottom:16px; }
 
 @keyframes shake {
