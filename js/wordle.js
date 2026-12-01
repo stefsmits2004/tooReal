@@ -554,14 +554,14 @@
 
   function setupFavicon() {
     const icon = $("favicon"), canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 1024;
+    canvas.width = canvas.height = 2048;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     function updateFavicon(isDark) {
-      ctx.clearRect(0, 0, 1024, 1024);
+      ctx.clearRect(0, 0, 2048, 2048);
       ctx.save();
-      ctx.scale(4, 4);
+      ctx.scale(8, 8);
 
       ctx.fillStyle = isDark ? "#086" : "#fff";
       ctx.beginPath();
