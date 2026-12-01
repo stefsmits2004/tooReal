@@ -1,7 +1,7 @@
 (() => {
   "use strict";
 
-  const ROWS = 6, LEN = 5, PAGE_SIZE = 4;
+  const ROWS = 6, LEN = 5, PAGE_SIZE = 4, DEFAULT_GUESS = "tarse";
   const $ = id => document.getElementById(id);
   const defaults = { darkMode:"system", useFirstGuess:true };
 
@@ -22,15 +22,28 @@
   };
   if (!Array.isArray(stats.dist) || stats.dist.length !== 6) stats.dist = [0,0,0,0,0,0];
 
-  let firstGuess = (localStorage.getItem("wdl_first_guess") || "slate").toLowerCase();
-  if (!/^[a-z]{5}$/.test(firstGuess)) firstGuess = "slate";
+  let firstGuess = (localStorage.getItem("wdl_first_guess") || DEFAULT_GUESS).toLowerCase();
+  if (!/^[a-z]{5}$/.test(firstGuess)) firstGuess = DEFAULT_GUESS;
 
-  let words = [], wordSet = new Set(), mode = "play", answer = "";
+  let words = [], answers = [], wordSet = new Set(), mode = "play", answer = "";
   let row = 0, guess = "", guesses = [], board = [];
   let gameOver = false, busy = false, session = 0, editing = false;
   let suggestions = [], suggestionPage = 0, resetOnClose = false;
 
   document.addEventListener("DOMContentLoaded", init);
+
+  async function loadList(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error(`${path}: HTTP ${response.status}`);
+
+    const list = [...new Set((await response.text())
+      .split(/\r?\n/)
+      .map(word => word.trim().toLowerCase())
+      .filter(word => /^[a-z]{5}$/.test(word)))].sort();
+
+    if (!list.length) throw new Error(`${path}: no valid five-letter words`);
+    return list;
+  }
 
   async function init() {
     renderIcons();
@@ -40,20 +53,26 @@
     setupFavicon();
 
     try {
-      const response = await fetch("assets/wordle/5words.txt");
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const [loadedWords, loadedAnswers] = await Promise.all([
+        loadList("assets/wordle/words.txt"),
+        loadList("assets/wordle/answers.txt")
+      ]);
 
-      words = [...new Set((await response.text())
-        .split(/\r?\n/)
-        .map(word => word.trim().toLowerCase())
-        .filter(word => /^[a-z]{5}$/.test(word)))];
+      const loadedSet = new Set(loadedWords);
+      const missing = loadedAnswers.filter(word => !loadedSet.has(word));
 
-      if (!words.length) throw new Error("No valid words found");
-      wordSet = new Set(words);
-      console.log("[Wordle] Loaded words:", words.length);
+      if (missing.length) {
+        throw new Error(`Answers missing from words.txt: ${missing.join(", ")}`);
+      }
+
+      words = loadedWords;
+      answers = loadedAnswers;
+      wordSet = loadedSet;
+
+      console.log("[Wordle] Loaded guesses:", words.length, "answers:", answers.length);
       resetSession();
     } catch (error) {
-      console.warn("[Wordle] Could not load word list:", error);
+      console.warn("[Wordle] Could not load word lists:", error);
     }
   }
 
@@ -87,7 +106,7 @@
 
   function updateFirstGuess() {
     $("first-guess-display").textContent = firstGuess.toUpperCase();
-    $("fg-reset-btn").disabled = firstGuess === "slate";
+    $("fg-reset-btn").disabled = firstGuess === DEFAULT_GUESS;
   }
 
   function validateFirstGuess() {
@@ -174,7 +193,9 @@
     }
   }
 
-  function tile(r, c) { return $(`tile-${r}-${c}`); }
+  function tile(r, c) {
+    return $(`tile-${r}-${c}`);
+  }
 
   function renderInput() {
     if (row >= ROWS) return;
@@ -198,14 +219,14 @@
   }
 
   function resetSession({ firstWord = null, submitFirst = false } = {}) {
-    if (!words.length) {
-      console.warn("[Wordle] Cannot reset: word list is not loaded");
+    if (!words.length || !answers.length) {
+      console.warn("[Wordle] Cannot reset: word lists are not loaded");
       return;
     }
 
     session++;
     row = 0; guess = ""; guesses = []; gameOver = false; busy = false;
-    answer = mode === "play" ? words[Math.floor(Math.random() * words.length)] : "";
+    answer = mode === "play" ? answers[Math.floor(Math.random() * answers.length)] : "";
 
     buildBoard();
     clearResults();
@@ -259,25 +280,30 @@
       console.warn("[Wordle] Invalid word:", guess, "— reason: must be 5 letters");
       return;
     }
+
     const word = guess.toLowerCase();
     if (!wordSet.has(word)) {
       shake();
       console.warn("[Wordle] Invalid word:", word, "— reason: not in word list");
       return;
     }
+
     if (mode === "solve") return commitSolver(word);
     reveal(word);
   }
 
   function pattern(guessWord, target) {
     const result = Array(LEN).fill(""), counts = {};
+
     for (const letter of target) counts[letter] = (counts[letter] || 0) + 1;
+
     for (let i = 0; i < LEN; i++) {
       if (guessWord[i] === target[i]) {
         result[i] = "g";
         counts[guessWord[i]]--;
       }
     }
+
     for (let i = 0; i < LEN; i++) {
       if (result[i]) continue;
       if (counts[guessWord[i]] > 0) {
@@ -285,6 +311,7 @@
         counts[guessWord[i]]--;
       } else result[i] = "b";
     }
+
     return result.join("");
   }
 
@@ -349,29 +376,34 @@
       const p = pattern(word, target);
       counts[p] = (counts[p] || 0) + 1;
     }
+
     return Object.values(counts).reduce((sum, count) => {
       const p = count / candidates.length;
-      return sum - p * Math.log2(p);
+      return sum - p * Math.log(p);
     }, 0);
   }
 
   function topGuesses(candidates) {
     if (!candidates.length) return [];
-    if (candidates.length === 1) return [{ word:candidates[0], score:0, candidate:true }];
+    if (candidates.length === 1) {
+      return [{ word:candidates[0], score:0, candidate:true }];
+    }
+
     const set = new Set(candidates);
+
     return words
       .map(word => ({ word, score:entropy(word, candidates), candidate:set.has(word) }))
       .sort((a, b) => {
         const difference = b.score - a.score;
         if (Math.abs(difference) > 1e-9) return difference;
         if (a.candidate !== b.candidate) return a.candidate ? -1 : 1;
-        return 0;
+        return a.word.localeCompare(b.word);
       })
       .slice(0, 8);
   }
 
   function solve() {
-    let candidates = words;
+    let candidates = answers;
     for (const g of guesses.filter(Boolean)) {
       candidates = candidates.filter(word => pattern(g.word, word) === g.pattern);
     }
@@ -414,7 +446,9 @@
       word.className = "best-guess-word";
       word.textContent = result.word.toUpperCase();
       score.className = "best-guess-score";
-      score.textContent = result.score.toFixed(2);
+
+      // Convert natural-log entropy to bits for display.
+      score.textContent = (result.score / Math.LN2).toFixed(2);
       button.append(word, score);
 
       button.addEventListener("click", event => {
@@ -446,15 +480,13 @@
     for (let c = 0; c < LEN; c++) {
       setTimeout(() => {
         if (session !== winningSession) return;
-
         const el = tile(winningRow, c);
         if (!el) return;
-
         el.classList.remove("bounce");
         void el.offsetWidth;
         el.classList.add("bounce");
         el.addEventListener("animationend", () => el.classList.remove("bounce"), { once:true });
-      }, c * 80);
+      }, c * 60);
     }
 
     fireConfetti();
@@ -483,14 +515,14 @@
       w:5 + Math.random() * 7,
       h:3 + Math.random() * 4,
       vx:(Math.random() - .5) * 4,
-      vy:3 + Math.random() * 4,
+      vy:4 + Math.random() * 5,
       angle:Math.random() * Math.PI * 2,
       spin:(Math.random() - .5) * .22,
       color:colors[Math.floor(Math.random() * colors.length)]
     }));
 
     const currentSession = session;
-    const duration = 2000, fadeDuration = 500;
+    const duration = 2500, fadeDuration = 1000;
     let startTime = null, previousTime = null;
 
     function draw(time) {
@@ -556,35 +588,20 @@
     const icon = $("favicon");
     icon.type = "image/svg+xml";
 
-    function updateFavicon(isDark) {
-      const background = isDark ? "#086" : "#fff";
-      const foreground = isDark ? "#fff" : "#086";
+    const svg = `
+      <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+        <circle cx="32" cy="32" r="31" fill="#086"/>
+        <text x="32" y="34"
+          fill="#fff"
+          font-family="Outfit, sans-serif"
+          font-size="38"
+          font-weight="700"
+          text-anchor="middle"
+          dominant-baseline="central">W</text>
+      </svg>
+    `;
 
-      const svg = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
-          <circle cx="32" cy="32" r="31" fill="${background}"/>
-          <text x="32" y="35"
-            fill="${foreground}"
-            font-family="Outfit, sans-serif"
-            font-size="43"
-            font-weight="700"
-            text-anchor="middle"
-            dominant-baseline="central">W</text>
-        </svg>
-      `;
-
-      icon.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    }
-
-    function drawCurrentTheme() {
-      updateFavicon(document.documentElement.dataset.theme === "dark");
-    }
-
-    new MutationObserver(drawCurrentTheme).observe(document.documentElement, {
-      attributes:true, attributeFilter:["data-theme"]
-    });
-
-    drawCurrentTheme();
+    icon.href = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   }
 
   function bindEvents() {
@@ -671,7 +688,7 @@
 
     $("fg-reset-btn").addEventListener("click", event => {
       event.preventDefault();
-      saveFirstGuess("slate");
+      saveFirstGuess(DEFAULT_GUESS);
     });
 
     $("first-guess-input").addEventListener("input", validateFirstGuess);
@@ -708,7 +725,6 @@
     });
 
     const colorScheme = matchMedia("(prefers-color-scheme: dark)");
-
     colorScheme.addEventListener("change", () => {
       if (settings.darkMode === "system") applySettings();
     });
