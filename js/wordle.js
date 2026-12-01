@@ -554,22 +554,27 @@
 
   function setupFavicon() {
     const icon = $("favicon"), canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 256;
+    canvas.width = canvas.height = 512;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     function updateFavicon(isDark) {
-      ctx.clearRect(0, 0, 256, 256);
+      ctx.clearRect(0, 0, 512, 512);
+
       ctx.fillStyle = isDark ? "#086" : "#fff";
       ctx.beginPath();
-      ctx.arc(128, 128, 124, 0, Math.PI * 2);
+      ctx.arc(256, 256, 248, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = isDark ? "#fff" : "#086";
-      ctx.font = "700 172px 'Outfit', sans-serif";
+      ctx.strokeStyle = ctx.fillStyle;
+      ctx.font = "700 344px 'Outfit', sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("W", 128, 148);
+      ctx.lineWidth = 3;
+      ctx.lineJoin = "round";
+      ctx.strokeText("W", 256, 296);
+      ctx.fillText("W", 256, 296);
 
       icon.href = canvas.toDataURL("image/png");
     }
@@ -585,7 +590,7 @@
     drawCurrentTheme();
 
     if (document.fonts) {
-      document.fonts.load("700 172px 'Outfit'")
+      document.fonts.load("700 344px 'Outfit'")
         .then(() => document.fonts.ready)
         .then(drawCurrentTheme)
         .catch(error => {
