@@ -2,142 +2,557 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Wordle game and solver.">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1"
+  >
+
+  <meta
+    name="description"
+    content="Play Wordle and solve word puzzles with 5 to 8 letters."
+  >
+
   <title>Wordle</title>
 
   <script>
     try {
-      const settings = JSON.parse(localStorage.getItem("wdl_settings") || "{}");
+      const settings = JSON.parse(
+        localStorage.getItem("wdl_settings") || "{}"
+      );
+
       const mode = settings.darkMode;
-      const dark = mode === "dark" ||
-        (mode !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+
+      const dark =
+        mode === "dark" ||
+        (
+          mode !== "light" &&
+          matchMedia("(prefers-color-scheme: dark)").matches
+        );
+
       document.documentElement.dataset.theme = dark ? "dark" : "light";
     } catch {
       document.documentElement.dataset.theme =
-        matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        matchMedia("(prefers-color-scheme: dark)").matches
+          ? "dark"
+          : "light";
     }
   </script>
 
   <link id="favicon" rel="icon" type="image/svg+xml">
+
   <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+
+  <link
+    rel="preconnect"
+    href="https://fonts.gstatic.com"
+    crossorigin
+  >
+
+  <link
+    href="https://fonts.googleapis.com/css2?family=Outfit:wght@600;700&display=swap"
+    rel="stylesheet"
+  >
+
   <link rel="stylesheet" href="css/wordle.css">
-  <script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js" defer></script>
+
+  <style>
+    #board-container {
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:12px;
+      padding:16px;
+    }
+
+    #board {
+      width:min(100%, var(--board-width, 312px));
+      max-width:calc(
+        var(--word-length, 5) * 48px +
+        (var(--word-length, 5) - 1) * 8px
+      );
+    }
+
+    .wordle-tile {
+      font-size:20px;
+    }
+
+    .board-controls {
+      display:grid;
+      grid-template-columns:1fr auto 1fr;
+      align-items:center;
+      gap:8px;
+      width:100%;
+    }
+
+    .length-stepper {
+      grid-column:2;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:8px;
+    }
+
+    .length-value {
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      width:36px;
+      height:36px;
+      border-radius:8px;
+      background:var(--inner);
+      color:var(--text);
+      font-size:var(--text-ui);
+      line-height:1;
+      font-variant-numeric:tabular-nums;
+    }
+
+    .board-controls .restart-btn {
+      position:static;
+      grid-column:3;
+      justify-self:end;
+      transform:none;
+    }
+
+    /*
+      The JavaScript creates the loading element.
+      Hide its dots and display a neutral spinning circle.
+    */
+    #best-guess-area .suggestions-loading span {
+      display:none;
+    }
+
+    #best-guess-area .suggestions-loading::after {
+      content:"";
+      display:block;
+      width:20px;
+      height:20px;
+      border:2px solid var(--text);
+      border-right-color:transparent;
+      border-radius:50%;
+      animation:wordle-spin .8s linear infinite;
+    }
+
+    @keyframes wordle-spin {
+      to {
+        transform:rotate(360deg);
+      }
+    }
+
+    @media (max-width:430px) {
+      .wordle-tile {
+        font-size:clamp(16px, 5vw, 20px);
+      }
+    }
+
+    @media (prefers-reduced-motion:reduce) {
+      #best-guess-area .suggestions-loading::after {
+        animation:none;
+      }
+    }
+  </style>
+
+  <script
+    src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"
+    defer
+  ></script>
 </head>
+
 <body>
   <div class="app-frame">
     <header id="wordle-header">
-      <div class="mode-segment" role="group" aria-label="Game mode">
-        <button type="button" id="mode-play-btn" class="mode-option active" aria-pressed="true">Play</button>
-        <button type="button" id="mode-solve-btn" class="mode-option" aria-pressed="false">Solve</button>
+      <div
+        class="mode-segment"
+        role="group"
+        aria-label="Game mode"
+      >
+        <button
+          type="button"
+          id="mode-play-btn"
+          class="mode-option active"
+          aria-pressed="true"
+        >
+          Play
+        </button>
+
+        <button
+          type="button"
+          id="mode-solve-btn"
+          class="mode-option"
+          aria-pressed="false"
+        >
+          Solve
+        </button>
       </div>
+
       <span class="header-title">Wordle</span>
-      <button type="button" class="icon-btn" id="btn-settings" aria-label="Settings" title="Settings">
+
+      <button
+        type="button"
+        class="icon-btn"
+        id="btn-settings"
+        aria-label="Settings"
+        title="Settings"
+      >
         <i data-lucide="settings" aria-hidden="true"></i>
       </button>
     </header>
 
     <main id="game-container">
       <div id="board-container">
-        <div id="board"></div>
-        <button type="button" class="icon-btn restart-btn" id="restart-btn" aria-label="Restart" title="Restart">
-          <i data-lucide="rotate-ccw" aria-hidden="true"></i>
-        </button>
+        <div class="board-controls">
+          <div
+            class="length-stepper"
+            role="group"
+            aria-label="Word length"
+          >
+            <button
+              type="button"
+              class="icon-btn"
+              id="length-prev"
+              aria-label="Fewer letters"
+              title="Fewer letters"
+            >
+              <i data-lucide="chevron-left" aria-hidden="true"></i>
+            </button>
+
+            <span
+              class="length-value"
+              id="length-value"
+              aria-label="5 letters"
+            >
+              5
+            </span>
+
+            <button
+              type="button"
+              class="icon-btn"
+              id="length-next"
+              aria-label="More letters"
+              title="More letters"
+            >
+              <i data-lucide="chevron-right" aria-hidden="true"></i>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            class="icon-btn restart-btn"
+            id="restart-btn"
+            aria-label="Restart"
+            title="Restart"
+          >
+            <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+          </button>
+        </div>
+
+        <div
+          id="board"
+          aria-label="Wordle board"
+        ></div>
+      </div>
+
+      <!-- These buttons connect the arrows to wordle.js. -->
+      <div hidden>
+        <button type="button" class="length-btn" data-length="5">5</button>
+        <button type="button" class="length-btn" data-length="6">6</button>
+        <button type="button" class="length-btn" data-length="7">7</button>
+        <button type="button" class="length-btn" data-length="8">8</button>
       </div>
 
       <div id="solver-panel">
         <div class="solver-row">
           <section class="solver-box">
             <div class="solver-header">
-              <h2>Possible words <span id="possible-count"></span></h2>
+              <h2>
+                Possible words
+                <span id="possible-count"></span>
+              </h2>
             </div>
-            <div id="possible-words-list" tabindex="0" aria-label="Possible words"></div>
+
+            <div
+              id="possible-words-list"
+              tabindex="0"
+              aria-label="Possible words"
+            ></div>
           </section>
 
           <section class="solver-box">
             <div class="solver-header">
               <h2>Best guesses</h2>
+
               <div class="pagination-controls">
-                <button type="button" class="icon-btn page-btn" id="best-prev" aria-label="Previous guesses" title="Previous guesses" disabled>
+                <button
+                  type="button"
+                  class="icon-btn page-btn"
+                  id="best-prev"
+                  aria-label="Previous guesses"
+                  title="Previous guesses"
+                  disabled
+                >
                   <i data-lucide="chevron-up" aria-hidden="true"></i>
                 </button>
-                <button type="button" class="icon-btn page-btn" id="best-next" aria-label="Next guesses" title="Next guesses" disabled>
+
+                <button
+                  type="button"
+                  class="icon-btn page-btn"
+                  id="best-next"
+                  aria-label="Next guesses"
+                  title="Next guesses"
+                  disabled
+                >
                   <i data-lucide="chevron-down" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
+
             <div id="best-guess-area"></div>
           </section>
         </div>
       </div>
 
       <div id="mobile-input-row">
-        <input id="mobile-guess-input" type="text" inputmode="text"
-          autocapitalize="characters" aria-label="Type your guess"
-          maxlength="5" autocomplete="off" spellcheck="false">
+        <input
+          id="mobile-guess-input"
+          type="text"
+          inputmode="text"
+          autocapitalize="characters"
+          aria-label="Type your guess"
+          maxlength="5"
+          autocomplete="off"
+          spellcheck="false"
+        >
       </div>
     </main>
   </div>
 
-  <canvas id="confetti-canvas"></canvas>
+  <canvas
+    id="confetti-canvas"
+    aria-hidden="true"
+  ></canvas>
+
   <div id="panel-backdrop"></div>
 
-  <div class="slide-panel" id="settings-panel" role="dialog" aria-label="Settings">
+  <div
+    class="slide-panel"
+    id="settings-panel"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Settings"
+  >
     <div class="slide-panel-header">
       <span class="slide-panel-title">Settings</span>
-      <button class="icon-btn" id="btn-close-settings" type="button" aria-label="Close" title="Close">
+
+      <button
+        class="icon-btn"
+        id="btn-close-settings"
+        type="button"
+        aria-label="Close"
+        title="Close"
+      >
         <i data-lucide="x" aria-hidden="true"></i>
       </button>
     </div>
 
     <section class="settings-card">
       <h2>Appearance</h2>
-      <div class="appearance-controls" role="group" aria-label="Theme">
-        <button type="button" class="icon-btn labeled-btn" id="theme-system" aria-label="Device default" title="Device default" aria-pressed="false">
-          <i data-lucide="monitor" aria-hidden="true"></i><span>System</span>
+
+      <div
+        class="appearance-controls"
+        role="group"
+        aria-label="Theme"
+      >
+        <button
+          type="button"
+          class="icon-btn labeled-btn"
+          id="theme-system"
+          aria-label="Device default"
+          title="Device default"
+          aria-pressed="false"
+        >
+          <i data-lucide="monitor" aria-hidden="true"></i>
+          <span>System</span>
         </button>
-        <button type="button" class="icon-btn labeled-btn" id="theme-light" aria-label="Light mode" title="Light mode" aria-pressed="false">
-          <i data-lucide="sun" aria-hidden="true"></i><span>Light</span>
+
+        <button
+          type="button"
+          class="icon-btn labeled-btn"
+          id="theme-light"
+          aria-label="Light mode"
+          title="Light mode"
+          aria-pressed="false"
+        >
+          <i data-lucide="sun" aria-hidden="true"></i>
+          <span>Light</span>
         </button>
-        <button type="button" class="icon-btn labeled-btn" id="theme-dark" aria-label="Dark mode" title="Dark mode" aria-pressed="false">
-          <i data-lucide="moon" aria-hidden="true"></i><span>Dark</span>
+
+        <button
+          type="button"
+          class="icon-btn labeled-btn"
+          id="theme-dark"
+          aria-label="Dark mode"
+          title="Dark mode"
+          aria-pressed="false"
+        >
+          <i data-lucide="moon" aria-hidden="true"></i>
+          <span>Dark</span>
         </button>
       </div>
     </section>
 
     <section class="settings-card">
       <div class="first-guess-title-row">
-        <h2>First Guess</h2>
+        <h2>First guess</h2>
+
         <label class="toggle-switch">
-          <input type="checkbox" id="toggle-first-guess" aria-label="Auto-apply first guess">
+          <input
+            type="checkbox"
+            id="toggle-first-guess"
+            aria-label="Auto-fill first guess"
+          >
+
           <span class="toggle-track"></span>
         </label>
       </div>
 
       <div class="first-word-controls">
-        <span id="first-guess-display" class="starting-word-pill">TARSE</span>
-        <button type="button" class="icon-btn labeled-btn" id="fg-change-btn" aria-label="Edit starting word" title="Edit starting word">
-          <i data-lucide="pencil" aria-hidden="true"></i><span>Edit</span>
+        <span
+          id="first-guess-display"
+          class="starting-word-pill"
+        >
+          TARSE
+        </span>
+
+        <button
+          type="button"
+          class="icon-btn labeled-btn"
+          id="fg-change-btn"
+          aria-label="Edit starting word"
+          title="Edit starting word"
+        >
+          <i data-lucide="pencil" aria-hidden="true"></i>
+          <span>Edit</span>
         </button>
-        <button type="button" class="icon-btn labeled-btn reset-word-btn" id="fg-reset-btn" aria-label="Reset to SLATE" title="Reset to SLATE" disabled>
-          <i data-lucide="rotate-ccw" aria-hidden="true"></i><span>Reset</span>
+
+        <button
+          type="button"
+          class="icon-btn labeled-btn reset-word-btn"
+          id="fg-reset-btn"
+          aria-label="Reset starting word"
+          title="Reset starting word"
+          disabled
+        >
+          <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+          <span>Reset</span>
         </button>
       </div>
 
       <div id="first-guess-editor" hidden>
-        <label class="sr-only" for="first-guess-input">New starting word</label>
-        <input id="first-guess-input" maxlength="5" placeholder="WORD"
-          autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <label
+          class="sr-only"
+          for="first-guess-input"
+        >
+          New starting word
+        </label>
+
+        <input
+          id="first-guess-input"
+          maxlength="5"
+          placeholder="WORD"
+          autocomplete="off"
+          autocapitalize="characters"
+          spellcheck="false"
+        >
+
         <div class="first-guess-actions">
-          <button type="button" class="action-btn neutral" id="fg-cancel-btn">Cancel</button>
-          <button type="button" class="action-btn" id="fg-apply-btn" disabled>Save</button>
+          <button
+            type="button"
+            class="action-btn neutral"
+            id="fg-cancel-btn"
+          >
+            Cancel
+          </button>
+
+          <button
+            type="button"
+            class="action-btn"
+            id="fg-apply-btn"
+            disabled
+          >
+            Save
+          </button>
         </div>
       </div>
     </section>
   </div>
 
   <script src="js/wordle.js"></script>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const buttons = [
+        ...document.querySelectorAll(".length-btn")
+      ];
+
+      const value = document.getElementById("length-value");
+      const previous = document.getElementById("length-prev");
+      const next = document.getElementById("length-next");
+
+      function currentLength() {
+        const active = buttons.find(button =>
+          button.classList.contains("active")
+        );
+
+        return active ? Number(active.dataset.length) : 5;
+      }
+
+      function updateStepper() {
+        const length = currentLength();
+
+        value.textContent = String(length);
+        value.setAttribute("aria-label", `${length} letters`);
+
+        previous.disabled = length <= 5;
+        next.disabled = length >= 8;
+      }
+
+      function selectLength(length) {
+        const button = buttons.find(
+          item => Number(item.dataset.length) === length
+        );
+
+        if (button) {
+          button.click();
+        }
+      }
+
+      previous.addEventListener("click", event => {
+        selectLength(currentLength() - 1);
+
+        if (event.detail > 0) {
+          event.currentTarget.blur();
+        }
+      });
+
+      next.addEventListener("click", event => {
+        selectLength(currentLength() + 1);
+
+        if (event.detail > 0) {
+          event.currentTarget.blur();
+        }
+      });
+
+      const observer = new MutationObserver(updateStepper);
+
+      for (const button of buttons) {
+        observer.observe(button, {
+          attributes: true,
+          attributeFilter: ["class"]
+        });
+      }
+
+      updateStepper();
+    });
+  </script>
 </body>
 </html>
