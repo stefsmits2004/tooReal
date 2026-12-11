@@ -7,9 +7,9 @@
 
   const DEFAULT_GUESSES = {
     5: "tarse",
-    6: "cartes",
-    7: "curlies",
-    8: "imposter"
+    6: "carnet",
+    7: "carnies",
+    8: "pantries"
   };
 
   const $ = id => document.getElementById(id);
@@ -601,8 +601,8 @@
 
       if (!lists) {
         const [loadedWords, loadedAnswers] = await Promise.all([
-          loadList(`${base}/words.txt`, length),
-          loadList(`${base}/answers.txt`, length)
+          loadList(`${base}/guess.txt`, length),
+          loadList(`${base}/answer.txt`, length)
         ]);
 
         const loadedSet = new Set(loadedWords);
@@ -617,7 +617,7 @@
 
           throw new Error(
             `${missing.length} answer(s) missing from ` +
-            `words.txt: ${preview}${suffix}`
+            `guess.txt: ${preview}${suffix}`
           );
         }
 
@@ -639,7 +639,7 @@
         console.warn(
           `[Wordle] Default first guess ` +
           `"${defaultGuess.toUpperCase()}" is not in ` +
-          `${base}/words.txt.`
+          `${base}/guess.txt.`
         );
       }
 
@@ -647,7 +647,7 @@
         console.warn(
           `[Wordle] Saved first guess ` +
           `"${firstGuess.toUpperCase()}" is not in ` +
-          `${base}/words.txt.`
+          `${base}/guess.txt.`
         );
       }
 
